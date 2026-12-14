@@ -9,6 +9,7 @@ Last verified locally in this workspace (Node + Vite):
 - `npm run build` — **passed**: Vite production build completes
   (one pre-existing chunk-size warning for the main bundle; not a failure).
 - `npm run preview` smoke check — app HTML served successfully on localhost.
+- UI redesign verification (built preview, in-app browser): homepage and login rendered with no console errors and no horizontal overflow; computed styles confirm 16px inputs, 44px button/nav targets, 14.5px nav text; password show/hide toggle verified (password → text, aria-label updates); skip-link present. Property-card price/facilities and owner-reservation filters are data-driven and need a configured Supabase project with listings/reservations to display records.
 - Supabase SQL execution — **not run here**; migrations must be applied to the
   target project (see `supabase/README.md`). Run in order:
   `schema.sql` (exported production schema) → `policies.sql` → `functions.sql` →
