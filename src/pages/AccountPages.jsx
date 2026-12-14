@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Heart, CalendarDays, MapPin, ArrowUpRight, House, Clock3, CreditCard } from 'lucide-react';
+import { Heart, CalendarDays, MapPin, ArrowUpRight, House, Clock3, CreditCard, Trash2, XCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import Notice from '../components/Notice';
@@ -37,6 +37,14 @@ export function Favorites() {
     };
   }, [user]);
 
+  async function remove(item) {
+    if (!supabase || !user) return;
+    const { error: removeError } = await supabase.from('favorites')
+      .delete().eq('renter_id', user.id).eq('house_id', item.house?.id);
+    if (removeError) setError(removeError.message);
+    else setRows((current) => current.filter((row) => row !== item));
+  }
+
   return (
     <section className="section account-page">
       <div className="sectionhead">
@@ -71,9 +79,14 @@ export function Favorites() {
                   <p>{house.description || 'Student accommodation near DOrSU.'}</p>
                   <div className="saved-bottom">
                     <strong>{low ? `₱${low.toLocaleString('en-PH')} / month` : 'View room rates'}</strong>
-                    <Link to={`/property/${house.id}`} className="btn card-cta">
-                      View property <ArrowUpRight size={15} />
-                    </Link>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button type="button" className="btn ghost" onClick={() => remove(item)} aria-label={`Remove ${house.house_name} from saved places`}>
+                        <Trash2 size={15} /> Remove
+                      </button>
+                      <Link to={`/property/${house.id}`} className="btn card-cta">
+                        View property <ArrowUpRight size={15} />
+                      </Link>
+                    </div>
                   </div>
                 </div>
               </article>
@@ -165,6 +178,16 @@ export function Reservations() {
     window.location.assign(data.checkout_url);
   }
 
+  async function cancel(reservation) {
+    if (!supabase) return;
+    if (!window.confirm('Cancel this reservation request? Its status will change to cancelled.')) return;
+    setError(''); setNotice('');
+    const { error: cancelError } = await supabase.rpc('cancel_reservation', { p_reservation_id: reservation.id });
+    if (cancelError) { setError(cancelError.message); return; }
+    setNotice('Reservation cancelled.');
+    setRows((current) => current.map((r) => (r.id === reservation.id ? { ...r, status: 'cancelled' } : r)));
+  }
+
   function paymentAmount(reservation) {
     const amount = reservation.deposit_amount != null
       ? Number(reservation.deposit_amount)
@@ -220,6 +243,11 @@ export function Reservations() {
                     {String(reservation.payment_status || 'pending').replaceAll('_', ' ')}
                   </span>
                 </div>
+                {['pending', 'approved'].includes(reservation.status) && (
+                  <button type="button" className="btn ghost" onClick={() => cancel(reservation)}>
+                    <XCircle size={16} /> Cancel request
+                  </button>
+                )}
                 {reservation.status === 'awaiting_payment' && (
                   <button
                     type="button"
