@@ -35,6 +35,7 @@ export default function Layout({ children }) {
 
   return (
     <div className="shell">
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <header className="topbar">
         <Link to="/" className="brand" onClick={() => setOpen(false)}>
           <span className="brandmark">S</span>
@@ -91,7 +92,7 @@ export default function Layout({ children }) {
           )}
         </div>
       </header>
-      <main>{children}</main>
+      <main id="main-content">{children}</main>
       <footer>
         <span>© {new Date().getFullYear()} DOrSU StayFinder</span>
         <span>Find a place that feels like home.</span>
