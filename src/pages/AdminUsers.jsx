@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Eye, Search, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { useConfirm } from '../components/ConfirmDialog';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import Notice from '../components/Notice';
 import { toast } from '../components/AdminToasts';
@@ -21,6 +22,7 @@ function rolePill(role) {
 
 export default function AdminUsers() {
   const { user } = useAuth();
+  const { confirm } = useConfirm();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -84,15 +86,30 @@ export default function AdminUsers() {
 
   async function toggleStatus(target) {
     const next = target.account_status === 'suspended' ? 'active' : 'suspended';
-    if (!window.confirm(`${next === 'suspended' ? 'Suspend' : 'Reactivate'} ${target.full_name} (${target.email})?`)) return;
-    setBusyId(target.id);
-    setError('');
-    const ok = await rpcOrToast(
-      supabase.rpc('admin_set_user_status', { p_user_id: target.id, p_status: next }),
-      `${target.full_name} is now ${next}.`,
-    );
-    setBusyId('');
-    if (ok) load();
+    const suspending = next === 'suspended';
+    await confirm({
+      title: suspending ? 'Suspend this user?' : 'Reactivate this user?',
+      tone: suspending ? 'danger' : 'success',
+      confirmLabel: suspending ? 'Suspend user' : 'Reactivate user',
+      requireReason: suspending,
+      reasonLabel: 'Reason for suspension',
+      message: suspending
+        ? <><strong>{target.full_name}</strong> ({target.email}) will lose access to their account until reactivated.</>
+        : <><strong>{target.full_name}</strong> ({target.email}) will be able to sign in again.</>,
+      // The reason is collected and validated by the dialog. The
+      // admin_set_user_status RPC has no reason parameter and is unchanged,
+      // so the reason is not persisted server-side.
+      action: async () => {
+        setBusyId(target.id);
+        setError('');
+        const ok = await rpcOrToast(
+          supabase.rpc('admin_set_user_status', { p_user_id: target.id, p_status: next }),
+          `${target.full_name} is now ${next}.`,
+        );
+        setBusyId('');
+        if (ok) load();
+      },
+    });
   }
 
   async function changeRole(target, role) {
@@ -175,7 +192,7 @@ export default function AdminUsers() {
                         <label className="sr-only" htmlFor={`role-${u.id}`}>Change role for {u.full_name}</label>
                         <select id={`role-${u.id}`} className="sf-admin-role-select" value={u.role} disabled={isSelf || busyId === u.id}
                           title={isSelf ? 'You cannot change your own role' : undefined}
-                          onChange={e => { const next = e.target.value; if (!window.confirm(`Change ${u.full_name}'s role from ${u.role} to ${next}?`)) { e.target.value = u.role; return; } changeRole(u, next); }}>
+                          onChange={async e => { const next = e.target.value; const ok = await confirm({ title: 'Change this user\'s role?', tone: 'default', confirmLabel: `Change role to ${next}`, message: (<>Change <strong>{u.full_name}</strong>'s role from <strong>{u.role}</strong> to <strong>{next}</strong>? This takes effect immediately.</>), action: async () => { await changeRole(u, next); } }); if (!ok) { e.target.value = u.role; } }}>
                           {ROLES.map(r => <option key={r} value={r}>{r}</option>)}
                         </select>
                       </div>

@@ -4,6 +4,7 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import Notice from '../components/Notice';
 import { toast } from '../components/AdminToasts';
 import { downloadCsv } from '../lib/adminCharts';
+import { useConfirm } from '../components/ConfirmDialog';
 
 function formatDate(value) {
   if (!value) return '';
@@ -12,6 +13,7 @@ function formatDate(value) {
 }
 
 export default function AdminSettings() {
+  const { confirm } = useConfirm();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [amenities, setAmenities] = useState([]);
@@ -63,18 +65,25 @@ export default function AdminSettings() {
   }
 
   async function removeAmenity(amenity) {
-    if (!window.confirm(`Remove amenity “${amenity.amenity_name}”? Listings using it will lose this facility tag.`)) return;
-    setBusy(true);
-    setError('');
-    const { error: delError } = await supabase.from('amenities').delete().eq('id', amenity.id);
-    setBusy(false);
-    if (delError) {
-      setError(delError.message);
-      toast('Could not remove amenity.', 'error');
-      return;
-    }
-    toast(`Amenity “${amenity.amenity_name}” removed.`);
-    load();
+    await confirm({
+      title: 'Remove this facility?',
+      tone: 'danger',
+      confirmLabel: 'Remove facility',
+      message: (<>Remove <strong>{amenity.amenity_name}</strong>? Listings using it will lose this facility tag.</>),
+      action: async () => {
+        setBusy(true);
+        setError('');
+        const { error: delError } = await supabase.from('amenities').delete().eq('id', amenity.id);
+        setBusy(false);
+        if (delError) {
+          setError(delError.message);
+          toast('Could not remove amenity.', 'error');
+          return;
+        }
+        toast(`Amenity “${amenity.amenity_name}” removed.`);
+        load();
+      },
+    });
   }
 
   async function exportCsv(kind) {

@@ -25,6 +25,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
+import { useConfirm } from '../components/ConfirmDialog';
 import Notice from '../components/Notice';
 import { ownerTotals, roomAvailability } from '../lib/analytics';
 
@@ -395,6 +396,7 @@ function EditListing({ property, onClose, onUpdated }) {
 }
 
 function ManageRooms({ property, onClose, onRoomsChanged }) {
+  const { confirm } = useConfirm();
   const [rooms, setRooms] = useState(property.rooms || []);
   const [editingRoomId, setEditingRoomId] = useState('');
   const [form, setForm] = useState({
@@ -481,21 +483,28 @@ function ManageRooms({ property, onClose, onRoomsChanged }) {
   }
 
   async function deleteRoom(room) {
-    if (!window.confirm(`Delete room option "${room.room_name}"?`)) return;
-    setBusy(true);
-    setMessage('');
-    try {
-      const { error } = await supabase.from('rooms').delete().eq('id', room.id);
-      if (error) throw error;
-      const nextRooms = rooms.filter(r => r.id !== room.id);
-      setRooms(nextRooms);
-      onRoomsChanged(property.id, nextRooms);
-      if (editingRoomId === room.id) resetForm();
-    } catch (error) {
-      setMessage(error.message || 'Unable to delete room option.');
-    } finally {
-      setBusy(false);
-    }
+    await confirm({
+      title: 'Delete this room option?',
+      tone: 'danger',
+      confirmLabel: 'Delete room option',
+      message: (<><strong>{room.room_name}</strong> will be removed from {property.house_name}. This cannot be undone.</>),
+      action: async () => {
+        setBusy(true);
+        setMessage('');
+        try {
+          const { error } = await supabase.from('rooms').delete().eq('id', room.id);
+          if (error) throw error;
+          const nextRooms = rooms.filter(r => r.id !== room.id);
+          setRooms(nextRooms);
+          onRoomsChanged(property.id, nextRooms);
+          if (editingRoomId === room.id) resetForm();
+        } catch (error) {
+          setMessage(error.message || 'Unable to delete room option.');
+        } finally {
+          setBusy(false);
+        }
+      },
+    });
   }
 
   return <div className="sf-location-backdrop" role="presentation" onMouseDown={event => {
@@ -686,6 +695,7 @@ function FacilitiesManager({ property, onClose }) {
 
 export default function Workspace({ role }) {
   const { user, profile } = useAuth();
+  const { confirm } = useConfirm();
   const location = useLocation();
   const ownerSection = location.pathname.replace('/owner', '').split('/')[1] || 'overview';
   const [rows, setRows] = useState([]);
@@ -776,17 +786,24 @@ export default function Workspace({ role }) {
   }
 
   async function deleteListing(house) {
-    if (!window.confirm(`Delete "${house.house_name}"? This will remove the listing and its room options.`)) return;
-    setError('');
-    setNotice('');
-    const { error } = await supabase.from('boarding_houses').delete().eq('id', house.id);
-    if (error) {
-      setError(error.message);
-      return;
-    }
-    setRows(current => current.filter(row => row.id !== house.id));
-    setStats(current => ({ ...current, properties: Math.max(0, (current.properties || 1) - 1) }));
-    setNotice(`"${house.house_name}" was deleted.`);
+    await confirm({
+      title: 'Delete this listing?',
+      tone: 'danger',
+      confirmLabel: 'Delete listing',
+      message: (<><strong>{house.house_name}</strong> will be permanently deleted, along with its room options. <strong>This cannot be undone.</strong></>),
+      action: async () => {
+        setError('');
+        setNotice('');
+        const { error } = await supabase.from('boarding_houses').delete().eq('id', house.id);
+        if (error) {
+          setError(error.message);
+          return;
+        }
+        setRows(current => current.filter(row => row.id !== house.id));
+        setStats(current => ({ ...current, properties: Math.max(0, (current.properties || 1) - 1) }));
+        setNotice(`"${house.house_name}" was deleted.`);
+      },
+    });
   }
 
   async function updateReportStatus(reportId, reportStatus) {
@@ -1017,6 +1034,7 @@ export default function Workspace({ role }) {
 
 export function OwnerReservations() {
   const { user } = useAuth();
+  const { confirm } = useConfirm();
   const [rows, setRows] = useState([]);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -1075,25 +1093,32 @@ export function OwnerReservations() {
 
   async function decideReservation(reservation, approve) {
     const actionLabel = approve ? 'approve' : 'reject';
-    if (!window.confirm(`Are you sure you want to ${actionLabel} this reservation request?`)) {
-      return;
-    }
-    setDecidingId(reservation.id);
-    setError('');
-    setNotice('');
-    try {
-      const { error } = await supabase.rpc('owner_decide_reservation', {
-        p_reservation_id: reservation.id,
-        p_approve: approve,
-      });
-      if (error) throw error;
-      setNotice(`Reservation request ${approve ? 'approved' : 'rejected'}.`);
-      await loadReservations();
-    } catch (err) {
-      setError(err.message || `Unable to ${actionLabel} this reservation.`);
-    } finally {
-      setDecidingId('');
-    }
+    await confirm({
+      title: approve ? 'Approve this reservation request?' : 'Reject this reservation request?',
+      tone: approve ? 'success' : 'danger',
+      confirmLabel: approve ? 'Approve reservation' : 'Reject reservation',
+      message: approve
+        ? <><strong>{reservation.renter_name_snapshot || 'The renter'}</strong>'s request will be approved and they will be notified.</>
+        : <><strong>{reservation.renter_name_snapshot || 'The renter'}</strong>'s request will be rejected and they will be notified.</>,
+      action: async () => {
+        setDecidingId(reservation.id);
+        setError('');
+        setNotice('');
+        try {
+          const { error } = await supabase.rpc('owner_decide_reservation', {
+            p_reservation_id: reservation.id,
+            p_approve: approve,
+          });
+          if (error) throw error;
+          setNotice(`Reservation request ${approve ? 'approved' : 'rejected'}.`);
+          await loadReservations();
+        } catch (err) {
+          setError(err.message || `Unable to ${actionLabel} this reservation.`);
+        } finally {
+          setDecidingId('');
+        }
+      },
+    });
   }
 
   const propertyNames = [...new Set(rows.map((r) => r.room?.boarding_house?.house_name).filter(Boolean))];

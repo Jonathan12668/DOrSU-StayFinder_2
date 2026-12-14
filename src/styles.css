@@ -1394,3 +1394,33 @@ input[type="checkbox"],input[type="radio"]{min-height:auto;width:20px;height:20p
 .sf-session-actions button{appearance:none;border:1px solid var(--line,#d7e0dc);background:#fff;color:#0f172a;font:700 .95rem Manrope,sans-serif;padding:11px 16px;border-radius:999px;cursor:pointer}
 .sf-session-actions button.sf-btn-primary{background:var(--teal,#0f766e);border-color:var(--teal,#0f766e);color:#fff}
 .sf-session-actions button:focus-visible{outline:3px solid rgba(15,118,110,.45);outline-offset:2px}
+
+/* Shared confirmation modal (src/components/ConfirmDialog.jsx) */
+.sf-confirm-overlay{position:fixed;inset:0;z-index:130;background:rgba(15,23,42,.55);display:grid;place-items:center;padding:20px}
+.sf-confirm-dialog{background:#fff;border-radius:18px;max-width:460px;width:100%;padding:24px;box-shadow:0 24px 60px rgba(15,23,42,.25)}
+.sf-confirm-icon{width:44px;height:44px;border-radius:999px;display:grid;place-items:center;margin-bottom:14px}
+.sf-confirm-icon-danger{background:#fef2f2;color:#b91c1c}
+.sf-confirm-icon-success{background:#ecfdf5;color:#047857}
+.sf-confirm-icon-default{background:#eef6f5;color:var(--teal,#0f766e)}
+.sf-confirm-title{font:800 1.2rem Manrope,sans-serif;margin:0 0 8px;color:#0f172a}
+.sf-confirm-message{color:#475569;font-size:1rem;line-height:1.55}
+.sf-confirm-message strong{color:#0f172a}
+.sf-confirm-details{margin-top:12px;background:#f8fafc;border:1px solid var(--line,#d7e0dc);border-radius:12px;padding:10px 12px;font-size:.92rem;color:#475569}
+.sf-confirm-reason{display:grid;gap:6px;margin-top:16px;font-weight:700;font-size:.95rem;color:#0f172a}
+.sf-confirm-reason textarea{width:100%;box-sizing:border-box;border:1px solid var(--line,#d7e0dc);border-radius:10px;padding:10px 12px;font:400 .98rem Manrope,sans-serif;color:#0f172a;resize:vertical}
+.sf-confirm-reason textarea:focus-visible{outline:3px solid rgba(15,118,110,.45);outline-offset:1px}
+.sf-confirm-error{margin:10px 0 0;color:#b91c1c;font-size:.92rem;font-weight:600}
+.sf-confirm-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:22px}
+.sf-confirm-btn{appearance:none;border:1px solid var(--line,#d7e0dc);background:#fff;color:#0f172a;font:700 .95rem Manrope,sans-serif;padding:11px 18px;border-radius:999px;cursor:pointer}
+.sf-confirm-btn:disabled{opacity:.6;cursor:not-allowed}
+.sf-confirm-btn:focus-visible{outline:3px solid rgba(15,118,110,.45);outline-offset:2px}
+.sf-confirm-btn-danger{background:#dc2626;border-color:#dc2626;color:#fff}
+.sf-confirm-btn-success,.sf-confirm-btn-default{background:var(--teal,#0f766e);border-color:var(--teal,#0f766e);color:#fff}
+.sf-confirm-busy{display:inline-flex;align-items:center;gap:8px}
+.sf-confirm-spinner{animation:sf-confirm-spin .8s linear infinite}
+@keyframes sf-confirm-spin{to{transform:rotate(360deg)}}
+@media (max-width:520px){
+  .sf-confirm-dialog{padding:20px}
+  .sf-confirm-actions{flex-direction:column-reverse}
+  .sf-confirm-btn{width:100%;padding:13px 18px}
+}

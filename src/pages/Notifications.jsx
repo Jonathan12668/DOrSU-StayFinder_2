@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { useConfirm } from '../components/ConfirmDialog';
 import { fetchMyNotifications, setRead, softDelete } from '../lib/notificationsApi';
 import {
   categoryOf, exactTime, filterNotifications, groupByDay, iconFor, isUnread, relatedLink, relativeTime,
@@ -42,6 +43,7 @@ const ICONS = {
 
 export default function Notifications() {
   const { user, profile } = useAuth();
+  const { confirm } = useConfirm();
   const [rows, setRows] = useState([]);
   const [loadedPages, setLoadedPages] = useState(0);
   const [hasMore, setHasMore] = useState(false);
@@ -100,14 +102,21 @@ export default function Notifications() {
   }
 
   async function removeOne(row) {
-    if (!window.confirm(`Delete “${row.title}” from your notification history?`)) return;
-    setBusyId(row.id);
-    setError('');
-    const { error: delError } = await softDelete(user.id, [row.id]);
-    setBusyId('');
-    if (delError) { setError(delError.message); return; }
-    setRows(current => current.filter(r => r.id !== row.id));
-    setNotice('Notification deleted.');
+    await confirm({
+      title: 'Delete this notification?',
+      tone: 'danger',
+      confirmLabel: 'Delete notification',
+      message: (<><strong>{row.title}</strong> will be removed from your notification history.</>),
+      action: async () => {
+        setBusyId(row.id);
+        setError('');
+        const { error: delError } = await softDelete(user.id, [row.id]);
+        setBusyId('');
+        if (delError) { setError(delError.message); return; }
+        setRows(current => current.filter(r => r.id !== row.id));
+        setNotice('Notification deleted.');
+      },
+    });
   }
 
   async function markAllRead() {
@@ -126,14 +135,21 @@ export default function Notifications() {
   async function clearRead() {
     const ids = rows.filter(r => r.read_at && !r.deleted_at).map(r => r.id);
     if (!ids.length) { setNotice('No read notifications to clear.'); return; }
-    if (!window.confirm(`Clear ${ids.length} read notification${ids.length === 1 ? '' : 's'}? They will be removed from your history.`)) return;
-    setBusyId('clear');
-    setError('');
-    const { error: delError } = await softDelete(user.id, ids);
-    setBusyId('');
-    if (delError) { setError(delError.message); return; }
-    setRows(current => current.filter(r => !ids.includes(r.id)));
-    setNotice('Read notifications cleared.');
+    await confirm({
+      title: 'Clear read notifications?',
+      tone: 'danger',
+      confirmLabel: 'Clear notifications',
+      message: (<>Clear <strong>{ids.length} read notification{ids.length === 1 ? '' : 's'}</strong>? They will be removed from your history.</>),
+      action: async () => {
+        setBusyId('clear');
+        setError('');
+        const { error: delError } = await softDelete(user.id, ids);
+        setBusyId('');
+        if (delError) { setError(delError.message); return; }
+        setRows(current => current.filter(r => !ids.includes(r.id)));
+        setNotice('Read notifications cleared.');
+      },
+    });
   }
 
   if (!user) return null;

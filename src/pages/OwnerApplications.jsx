@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { useConfirm } from '../components/ConfirmDialog';
 import Notice from '../components/Notice';
 import { toast } from '../components/AdminToasts';
 import { refreshAdminBadges } from '../lib/adminBadges';
@@ -43,6 +44,7 @@ function statusLabel(status) {
 }
 
 export default function OwnerApplications() {
+  const { confirm } = useConfirm();
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState('');
@@ -216,50 +218,55 @@ export default function OwnerApplications() {
       setDecisionError('A rejection reason is required.');
       return;
     }
-    if (decision === 'rejected' && !window.confirm(`Reject ${selected.applicant_full_name}'s owner application?`)) {
-      return;
-    }
-    if (decision === 'approved' && !window.confirm(`Approve ${selected.applicant_full_name}'s owner application?`)) {
-      return;
-    }
+    // The rejection reason is collected in the page's decision panel above
+    // (required + validated) and persisted via review_owner_application.
+    await confirm({
+      title: decision === 'rejected' ? 'Reject this owner application?' : 'Approve this owner application?',
+      tone: decision === 'rejected' ? 'danger' : 'success',
+      confirmLabel: decision === 'rejected' ? 'Reject application' : 'Approve application',
+      message: decision === 'rejected'
+        ? <><strong>{selected.applicant_full_name}</strong>'s owner application will be rejected with the reason given. They will be notified.</>
+        : <><strong>{selected.applicant_full_name}</strong> will be granted owner access. They will be notified.</>,
+      action: async () => {
+        setDecisionBusy(true);
+        setDecisionError('');
+        setDecisionSuccess('');
+        try {
+          const { error } = await supabase.rpc('review_owner_application', {
+            p_application_id: selected.id,
+            p_decision: decision,
+            p_rejection_reason: decision === 'rejected' ? reason : null,
+          });
+          if (error) throw error;
 
-    setDecisionBusy(true);
-    setDecisionError('');
-    setDecisionSuccess('');
-    try {
-      const { error } = await supabase.rpc('review_owner_application', {
-        p_application_id: selected.id,
-        p_decision: decision,
-        p_rejection_reason: decision === 'rejected' ? reason : null,
-      });
-      if (error) throw error;
-
-      // Notify the applicant + write the audit-log entry server-side.
-      // Non-fatal: the decision itself already succeeded.
-      const { error: notifyError } = await supabase.rpc('admin_notify_owner_decision', {
-        p_application_id: selected.id,
-        p_decision: decision,
-      });
-      if (notifyError) {
-        console.warn('Applicant notification failed:', notifyError.message);
-      }
-      refreshAdminBadges();
-      if (notifyError) {
-        toast('Decision saved, but applicant notification failed — run the admin migrations in Supabase.', 'error');
-        setDecisionSuccess(`Application ${decision}. Warning: the applicant notification/audit write failed (${notifyError.message}). Check supabase/admin_dashboard_migration.sql + admin_security_hardening_migration.sql were run.`);
-      } else {
-        toast(`Application ${decision} — applicant notified.`, decision === 'approved' ? 'success' : 'info');
-        setDecisionSuccess(`Application ${decision}.`);
-      }
-      setRejecting(false);
-      setRejectionReason('');
-      setDetailRefresh(current => current + 1);
-      await loadApplications();
-    } catch (error) {
-      setDecisionError(error.message || `Unable to ${decision} this application.`);
-    } finally {
-      setDecisionBusy(false);
-    }
+          // Notify the applicant + write the audit-log entry server-side.
+          // Non-fatal: the decision itself already succeeded.
+          const { error: notifyError } = await supabase.rpc('admin_notify_owner_decision', {
+            p_application_id: selected.id,
+            p_decision: decision,
+          });
+          if (notifyError) {
+            console.warn('Applicant notification failed:', notifyError.message);
+          }
+          refreshAdminBadges();
+          if (notifyError) {
+            toast('Decision saved, but applicant notification failed — run the admin migrations in Supabase.', 'error');
+            setDecisionSuccess(`Application ${decision}. Warning: the applicant notification/audit write failed (${notifyError.message}). Check supabase/admin_dashboard_migration.sql + admin_security_hardening_migration.sql were run.`);
+          } else {
+            toast(`Application ${decision} — applicant notified.`, decision === 'approved' ? 'success' : 'info');
+            setDecisionSuccess(`Application ${decision}.`);
+          }
+          setRejecting(false);
+          setRejectionReason('');
+          setDetailRefresh(current => current + 1);
+          await loadApplications();
+        } catch (error) {
+          setDecisionError(error.message || `Unable to ${decision} this application.`);
+        } finally {
+          setDecisionBusy(false);
+        }
+      },
+    });
   }
 
   return (

@@ -5,6 +5,7 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import Notice from '../components/Notice';
 import { toast } from '../components/AdminToasts';
 import { refreshAdminBadges } from '../lib/adminBadges';
+import { useConfirm } from '../components/ConfirmDialog';
 
 const PAGE_SIZE = 15;
 const LISTING_STATUSES = ['active', 'hidden', 'inactive', 'suspended', 'archived'];
@@ -23,6 +24,7 @@ function pill(status) {
 }
 
 export default function AdminListings() {
+  const { confirm } = useConfirm();
   const [tab, setTab] = useState('all');
   const [houses, setHouses] = useState([]);
   const [reports, setReports] = useState([]);
@@ -100,27 +102,71 @@ export default function AdminListings() {
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
-  async function runAction(house, action, confirmText) {
-    if (!window.confirm(confirmText)) return;
-    setBusyId(`${house.id}-${action}`);
-    setError('');
-    const { error: rpcError } = await supabase.rpc('admin_manage_listing', {
-      p_house_id: house.id,
-      p_action: action,
+  async function runAction(house, action) {
+    const name = house.name || 'this listing';
+    const configs = {
+      verify: {
+        title: "Verify this property's location?",
+        tone: 'success',
+        confirmLabel: 'Verify location',
+        message: <>You are confirming that the location of <strong>{name}</strong> has been checked. This will show a Verified badge to students.</>,
+        details: <>Owner: <strong>{house.ownerName || '—'}</strong></>,
+      },
+      unpublish: {
+        title: 'Unpublish this listing?',
+        tone: 'danger',
+        confirmLabel: 'Unpublish listing',
+        message: <><strong>{name}</strong> will no longer appear to students in search results or on the map. You can republish it later.</>,
+      },
+      republish: {
+        title: 'Republish this listing?',
+        tone: 'success',
+        confirmLabel: 'Republish listing',
+        message: <><strong>{name}</strong> will become visible to students in search results and on the map again.</>,
+      },
+      flag: {
+        title: 'Flag this listing?',
+        tone: 'danger',
+        confirmLabel: 'Flag listing',
+        requireReason: true,
+        reasonLabel: 'Reason for flagging',
+        message: <><strong>{name}</strong> will be suspended and hidden from students until it is reviewed.</>,
+      },
+      delete: {
+        title: 'Delete this listing?',
+        tone: 'danger',
+        confirmLabel: 'Delete listing',
+        message: <><strong>{name}</strong> will be permanently deleted, along with its rooms and photos. <strong>This cannot be undone.</strong></>,
+      },
+    };
+    const config = configs[action] || configs.unpublish;
+    await confirm({
+      ...config,
+      // The reason (flag) is collected and validated by the dialog. The
+      // admin_manage_listing RPC has no reason parameter and is unchanged,
+      // so the reason is not persisted server-side.
+      action: async () => {
+        setBusyId(`${house.id}-${action}`);
+        setError('');
+        const { error: rpcError } = await supabase.rpc('admin_manage_listing', {
+          p_house_id: house.id,
+          p_action: action,
+        });
+        setBusyId('');
+        if (rpcError) {
+          const hint = /function .*admin_manage_listing|Could not find the function/i.test(rpcError.message)
+            ? ' Run supabase/admin_dashboard_migration.sql in the Supabase SQL Editor first.'
+            : '';
+          setError(`${rpcError.message}${hint}`);
+          toast(`Could not ${action} listing.`, 'error');
+          return;
+        }
+        const verb = { verify: 'verified', unpublish: 'unpublished', republish: 'republished', flag: 'flagged', delete: 'deleted' }[action] || action;
+        toast(`Listing “${name}” ${verb}.`, 'success');
+        refreshAdminBadges();
+        load();
+      },
     });
-    setBusyId('');
-    if (rpcError) {
-      const hint = /function .*admin_manage_listing|Could not find the function/i.test(rpcError.message)
-        ? ' Run supabase/admin_dashboard_migration.sql in the Supabase SQL Editor first.'
-        : '';
-      setError(`${rpcError.message}${hint}`);
-      toast(`Could not ${action} listing.`, 'error');
-      return;
-    }
-    const verb = { verify: 'verified', unpublish: 'unpublished', republish: 'republished', flag: 'flagged', delete: 'deleted' }[action] || action;
-    toast(`Listing “${house.name}” ${verb}.`, 'success');
-    refreshAdminBadges();
-    load();
   }
 
   if (loading) return <div className="sf-admin-empty" role="status">Loading listings…</div>;
@@ -202,20 +248,20 @@ export default function AdminListings() {
                       <Link className="sf-admin-btn" to={`/property/${house.id}`} aria-label={`View ${house.name}`}><Eye size={15} /> View</Link>
                       {!house.location_verified && (
                         <button type="button" className="sf-admin-btn" disabled={busyId === `${house.id}-verify`}
-                          onClick={() => runAction(house, 'verify', `Mark “${house.name}” location as verified?`)}>Verify</button>
+                          onClick={() => runAction(house, 'verify')}>Verify</button>
                       )}
                       {house.listing_status === 'active' && (
                         <button type="button" className="sf-admin-btn" disabled={busyId === `${house.id}-unpublish`}
-                          onClick={() => runAction(house, 'unpublish', `Unpublish “${house.name}”? It will no longer appear to renters.`)}>Unpublish</button>
+                          onClick={() => runAction(house, 'unpublish')}>Unpublish</button>
                       )}
                       {house.listing_status !== 'active' && (
                         <button type="button" className="sf-admin-btn" disabled={busyId === `${house.id}-republish`}
-                          onClick={() => runAction(house, 'republish', `Republish “${house.name}” so renters can see it again?`)}>Republish</button>
+                          onClick={() => runAction(house, 'republish')}>Republish</button>
                       )}
                       <button type="button" className="sf-admin-btn warn" disabled={busyId === `${house.id}-flag`}
-                        onClick={() => runAction(house, 'flag', `Flag “${house.name}”? Flagged listings are suspended until reviewed.`)}><Flag size={15} /> Flag</button>
+                        onClick={() => runAction(house, 'flag')}><Flag size={15} /> Flag</button>
                       <button type="button" className="sf-admin-btn danger" disabled={busyId === `${house.id}-delete`}
-                        onClick={() => runAction(house, 'delete', `Delete “${house.name}” permanently? This cannot be undone and removes its rooms and photos.`)}><Trash2 size={15} /> Delete</button>
+                        onClick={() => runAction(house, 'delete')}><Trash2 size={15} /> Delete</button>
                     </div>
                   </td>
                 </tr>

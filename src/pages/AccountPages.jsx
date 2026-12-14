@@ -4,6 +4,7 @@ import { Heart, CalendarDays, MapPin, ArrowUpRight, House, Clock3, CreditCard, T
 import { supabase } from '../lib/supabase';
 import { assertPageSession } from '../lib/sessionGuard';
 import { useAuth } from '../contexts/AuthContext';
+import { useConfirm } from '../components/ConfirmDialog';
 import Notice from '../components/Notice';
 
 export function Favorites() {
@@ -108,6 +109,7 @@ export function Favorites() {
 
 export function Reservations() {
   const { user } = useAuth();
+  const { confirm } = useConfirm();
   const [searchParams, setSearchParams] = useSearchParams();
   const [rows, setRows] = useState([]);
   const [error, setError] = useState('');
@@ -182,13 +184,20 @@ export function Reservations() {
 
   async function cancel(reservation) {
     if (!supabase) return;
-    if (!window.confirm('Cancel this reservation request? Its status will change to cancelled.')) return;
-    setError(''); setNotice('');
-    try { await assertPageSession(); } catch (x) { setError(x.message); return; }
-    const { error: cancelError } = await supabase.rpc('cancel_reservation', { p_reservation_id: reservation.id });
-    if (cancelError) { setError(cancelError.message); return; }
-    setNotice('Reservation cancelled.');
-    setRows((current) => current.map((r) => (r.id === reservation.id ? { ...r, status: 'cancelled' } : r)));
+    await confirm({
+      title: 'Cancel this reservation request?',
+      tone: 'danger',
+      confirmLabel: 'Cancel reservation',
+      message: (<>Your request will be cancelled and its status will change to <strong>cancelled</strong>. The property owner will be notified.</>),
+      action: async () => {
+        setError(''); setNotice('');
+        try { await assertPageSession(); } catch (x) { setError(x.message); return; }
+        const { error: cancelError } = await supabase.rpc('cancel_reservation', { p_reservation_id: reservation.id });
+        if (cancelError) { setError(cancelError.message); return; }
+        setNotice('Reservation cancelled.');
+        setRows((current) => current.map((r) => (r.id === reservation.id ? { ...r, status: 'cancelled' } : r)));
+      },
+    });
   }
 
   function paymentAmount(reservation) {
