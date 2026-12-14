@@ -4,4 +4,18 @@ This directory holds the local configuration for your Supabase project, along wi
 
 Run `supabase --help` to see what the CLI can do, or read the [local development guide](https://supabase.com/docs/guides/local-development).
 
+## StayFinder SQL files (apply in the Supabase SQL Editor)
+
+Apply only the files whose objects are not already in your project, in this order:
+
+1. `schema.sql` — exported production schema (types, tables, triggers). Also kept at the repo root as `schema.sql`.
+2. `policies.sql` — Row Level Security policies and client privileges/revokes.
+3. `functions.sql` — `handle_new_user`, `request_reservation`, `owner_decide_reservation`, `expire_unpaid_reservations`.
+4. `owner_application_migration.sql` — owner application tables, private documents bucket, `submit_owner_application` / `review_owner_application` RPCs.
+5. `map_location_migration.sql` — latitude/longitude columns used by the map views.
+6. `payment_migration.sql` — payment support for the PayMongo edge functions in `functions/`.
+7. `renter_cancel_migration.sql` — `cancel_reservation(uuid)` SECURITY DEFINER RPC used by My Reservations (pending/approved only, own reservations only).
+
+Authentication: keep **Confirm email disabled** so registration creates a renter account immediately. Never let the frontend set `role`; owner grants happen only inside `review_owner_application`.
+
 [Supabase](https://supabase.com) is an open source Postgres development platform.
