@@ -2,6 +2,20 @@
 
 This is the migrated React/Vite application foundation built from the supplied PHP/MySQL MVP. It retains the core product direction and existing property image assets while replacing the old runtime with Supabase/PostgreSQL-oriented modules.
 
+## Live application
+
+- **TODO (student):** replace the line below with the deployed Vercel URL after publishing (see `DEPLOY.md`). Do not submit the placeholder as a real link.
+- Live URL: `https://<TODO-your-vercel-domain>.vercel.app`
+
+## Screenshots
+
+- **TODO (student):** capture and add screenshots under `docs/screenshots/` (create the folder), then link them here. Suggested shots:
+  - `docs/screenshots/discover.png` — Discover page with map/list and search at desktop width
+  - `docs/screenshots/property.png` — Property details page (gallery, rooms, reservation panel)
+  - `docs/screenshots/owner-workspace.png` — Owner workspace/analytics
+  - `docs/screenshots/admin-overview.png` — Admin dashboard overview
+  - `docs/screenshots/mobile.png` — Discover or property page at 375px width
+
 ## Requirements
 - Node.js 20+ recommended
 - A Supabase project
@@ -30,8 +44,13 @@ This is the migrated React/Vite application foundation built from the supplied P
 - Owner application and manual verification workflow with administrator approval, private verification documents, rejection/resubmission history, and server-side role assignment.
 - Preserved original sample property images under `public/property-images/`.
 
-## Important limitations
-This is a migration foundation, not a claim of a fully tested production marketplace. No Supabase credentials or MySQL database dump were included in the uploaded ZIP. Existing live user/property/reservation records have not been imported. Some legacy workflows still need their React screens and Supabase operations completed (owner CRUD, admin moderation UI, report submission UI, review submission UI, map view, notifications UI, payment processing/webhooks, and complete specific-bed allocation). The `payments` schema is not a live payment gateway. The scheduled expiration function must be configured with Supabase Cron or another trusted scheduler. The campus reference coordinates must be independently verified before distance calculations are enabled.
+## Current limitations
+- The live Supabase project must have every migration in `supabase/README.md` applied in order (security hardening last). The admin console, notifications center, profile preferences, and payments depend on those migrations; screens for them will error against a database that is missing them.
+- Payments are not functional until `supabase/payment_migration.sql` is applied, the PayMongo Edge Functions are deployed, and the PayMongo secrets/webhook are configured (see "PayMongo GCash/Maya payment setup" below).
+- Property photos are currently displayed from `cover_image` / `house_photos` rows; there is not yet an owner photo upload/management UI, and in-app report submission is not yet implemented (remaining audit follow-ups).
+- Availability counts use each room's owner-recorded `external_occupied_units`, because other tenants' reservations are not readable under RLS; final availability is confirmed by the owner/at reservation time.
+- The scheduled expiration function must be configured with Supabase Cron or another trusted scheduler.
+- The campus reference coordinates must be independently verified before any distance calculation is relied upon.
 
 ## Data migration
 See `docs/DATA_MIGRATION_PLAN.md`. Keep the original MySQL database and archive unchanged until a verified import and restore test are complete.
@@ -59,6 +78,17 @@ See `docs/DATA_MIGRATION_PLAN.md`. Keep the original MySQL database and archive 
 5. Subscribe to checkout/payment paid and failed webhook events.
 6. Verify an approved reservation creates a GCash/Maya checkout, successful webhook events set the payment and reservation to paid/confirmed, and failed events set payment status to failed.
 7. Configure `paymongo-webhook` with JWT verification disabled in Supabase; it authenticates PayMongo using the webhook HMAC signature instead.
+
+## AI-assisted development
+
+> **TODO (student):** review this disclosure before submission — correct the tool names/versions, delete anything that does not apply, and confirm it matches your school's policy on AI assistance.
+
+Portions of this project were produced with AI assistance:
+
+- **AI coding assistant** — accessed through the DeepAI Code desktop application (coding-agent harness; exact model/version: *TODO — confirm*). Used to draft and refactor React components and pages, draft Supabase SQL migrations and RLS policies, generate documentation (data dictionary, normalization notes, audit reports), and write unit tests. All AI-generated code was reviewed, built, tested, and edited by the student before being kept. *TODO (student): add any other AI tools you used (e.g. ChatGPT, Claude, Muse, Gemini) with what each was used for, or delete this bullet if none apply.*
+- **Automated tooling** — npm/Vite production builds, Vitest unit tests, and in-app browser preview/screenshot tooling were used to verify behavior; these are developer tools, not content generators.
+
+The student remains responsible for understanding, testing, and being able to explain every part of the submitted system, including AI-assisted parts.
 
 ## Project documentation
 See `docs/` for feature inventory, migration plan, data dictionary, normalization notes, ERD relationships, test plan, and test results.
