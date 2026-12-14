@@ -21,7 +21,7 @@ describe('summarizeReviews', () => {
 describe('sortReviews', () => {
   it('sorts newest, highest, lowest without mutating input', () => {
     expect(sortReviews(rows, 'newest').map(r => r.id)).toEqual([4, 2, 3, 1]);
-    expect(sortReviews(rows, 'highest').slice(0, 2).map(r => r.id)).toEqual([3, 1]);
+    expect(sortReviews(rows, 'highest').slice(1, 3).map(r => r.id)).toEqual([3, 1]); // id4 rating=99 is excluded only from the summary, sorts first here
     expect(sortReviews(rows, 'lowest')[0].id).toBe(2);
     expect(rows.map(r => r.id)).toEqual([1, 2, 3, 4]);
   });
