@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Heart, CalendarDays, MapPin, ArrowUpRight, House, Clock3, CreditCard, Trash2, XCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { assertPageSession } from '../lib/sessionGuard';
 import { useAuth } from '../contexts/AuthContext';
 import Notice from '../components/Notice';
 
@@ -158,6 +159,7 @@ export function Reservations() {
     setPayingId(reservation.id);
     setError('');
     setNotice('');
+    try { await assertPageSession(); } catch (x) { setPayingId(''); setError(x.message); return; }
 
     const { data, error: functionError } = await supabase.functions.invoke(
       'create-paymongo-checkout',
@@ -182,6 +184,7 @@ export function Reservations() {
     if (!supabase) return;
     if (!window.confirm('Cancel this reservation request? Its status will change to cancelled.')) return;
     setError(''); setNotice('');
+    try { await assertPageSession(); } catch (x) { setError(x.message); return; }
     const { error: cancelError } = await supabase.rpc('cancel_reservation', { p_reservation_id: reservation.id });
     if (cancelError) { setError(cancelError.message); return; }
     setNotice('Reservation cancelled.');

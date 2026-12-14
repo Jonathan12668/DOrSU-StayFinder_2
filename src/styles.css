@@ -1384,3 +1384,13 @@ input[type="checkbox"],input[type="radio"]{min-height:auto;width:20px;height:20p
 .sf-prop-panel-price{display:flex;gap:8px;align-items:baseline;margin:0 0 4px}
 .sf-prop-panel-price strong{font:800 1.7rem Manrope,sans-serif;color:var(--teal-dark)}
 .sf-prop-panel-price span{color:var(--muted);font-size:.92rem;font-weight:600}
+
+/* Cross-tab session switch modal (src/components/SessionSwitchModal.jsx) */
+.sf-session-overlay{position:fixed;inset:0;z-index:120;background:rgba(15,23,42,.55);display:grid;place-items:center;padding:20px}
+.sf-session-dialog{background:#fff;border-radius:18px;max-width:440px;width:100%;padding:26px;box-shadow:0 24px 60px rgba(15,23,42,.25)}
+.sf-session-dialog h2{font:800 1.25rem Manrope,sans-serif;margin:0 0 10px;color:#0f172a}
+.sf-session-dialog p{margin:0 0 20px;color:#475569;font-size:1rem;line-height:1.55}
+.sf-session-actions{display:flex;gap:10px;flex-wrap:wrap}
+.sf-session-actions button{appearance:none;border:1px solid var(--line,#d7e0dc);background:#fff;color:#0f172a;font:700 .95rem Manrope,sans-serif;padding:11px 16px;border-radius:999px;cursor:pointer}
+.sf-session-actions button.sf-btn-primary{background:var(--teal,#0f766e);border-color:var(--teal,#0f766e);color:#fff}
+.sf-session-actions button:focus-visible{outline:3px solid rgba(15,118,110,.45);outline-offset:2px}

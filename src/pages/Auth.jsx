@@ -25,7 +25,7 @@ export default function Auth({ register = false }) {
   const passwordsMismatch = register && confirmPassword.length > 0 && confirmPassword !== f.password;
   const showConfirmError = confirmTouched && confirmPassword !== f.password;
 
-  const { configured } = useAuth();
+  const { configured, signOut } = useAuth();
   const nav = useNavigate();
   const [searchParams] = useSearchParams();
   // Internal return path set by ProtectedRoute (e.g. /property/:id after login).
@@ -434,7 +434,7 @@ export function ResetPassword() {
 
       setMessage('Your password has been updated successfully.');
 
-      await supabase.auth.signOut();
+      await signOut();
 
       setTimeout(() => {
         nav('/login');

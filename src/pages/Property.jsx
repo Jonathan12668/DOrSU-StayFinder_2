@@ -8,6 +8,7 @@ import {
   Share2, Shirt, CookingPot, Wifi,
 } from 'lucide-react';
 import { hasStayedThreeDays } from '../lib/rating';
+import { assertPageSession } from '../lib/sessionGuard';
 import { roomAvailability } from '../lib/analytics';
 import { groupFacilities } from '../lib/facilities';
 import { REVIEW_SORTS, sortReviews, summarizeReviews } from '../lib/propertyReviews';
@@ -109,6 +110,7 @@ export default function Property() {
     event.preventDefault();
     if (!user || !supabase || reviewBusy) return;
     setReviewBusy(true); setReviewNotice('');
+    try { await assertPageSession(); } catch (x) { setReviewBusy(false); setReviewNotice(x.message); return; }
     const myExisting = (h.reviews || []).find(r => r.renter_id === user.id);
     const payload = { renter_id: user.id, house_id: id, reservation_id: myReservationId || null, rating: Number(myRating), comment: myComment.trim() || null, renter_name_snapshot: profile?.full_name || undefined, house_name_snapshot: h.house_name };
     const { data, error } = myExisting
@@ -136,6 +138,7 @@ export default function Property() {
   async function favorite() {
     if (!user) { setErr('Please log in to save a property.'); return; }
     if (profile?.role !== 'renter') { setErr('Only student accounts can save properties.'); return; }
+    try { await assertPageSession(); } catch (x) { setErr(x.message); return; }
     const result = saved
       ? await supabase.from('favorites').delete().eq('renter_id', user.id).eq('house_id', id)
       : await supabase.from('favorites').upsert({ renter_id: user.id, house_id: id });
@@ -150,6 +153,7 @@ export default function Property() {
       if (!user) throw Error('Please log in before requesting a reservation.');
       if (profile?.role !== 'renter') throw Error('Only student accounts can request reservations.');
       if (!room) throw Error('Please select a room option.');
+      await assertPageSession();
       const { error } = await supabase.rpc('request_reservation', { p_room_id: room, p_quantity: qty, p_move_in_date: date, p_renter_message: note });
       if (error) throw error;
       setMsg('Reservation request submitted. You can track it in My reservations.');

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { assertPageSession } from '../lib/sessionGuard';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -436,6 +437,7 @@ export default function Account() {
 
     setProfileBusy(true);
     try {
+      await assertPageSession();
       const { data, error } = await supabase
         .from('profiles')
         .update({ full_name: fullName, phone: phone || null })
@@ -486,6 +488,7 @@ export default function Account() {
 
     setPasswordBusy(true);
     try {
+      await assertPageSession();
       // Verify the current password server-side by re-signing in with it.
       // This refreshes the session token; it does not log the user out.
       const { error: verifyError } = await supabase.auth.signInWithPassword({
