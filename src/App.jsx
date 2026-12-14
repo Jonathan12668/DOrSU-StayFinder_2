@@ -5,6 +5,7 @@ import Auth, { ResetPassword } from './pages/Auth';
 import Discover from './pages/Discover';
 import Property from './pages/Property';
 import OwnerAnalytics from './pages/OwnerAnalytics';
+import Notifications from './pages/Notifications';
 import Workspace, { OwnerReservations } from './pages/Workspace';
 import { Favorites, Reservations } from './pages/AccountPages';
 import Account from './pages/Account';
@@ -19,6 +20,7 @@ import AdminReservations from './pages/AdminReservations';
 import AdminReports from './pages/AdminReports';
 import AdminSettings from './pages/AdminSettings';
 import AdminAuditLog from './pages/AdminAuditLog';
+import AdminActivityLog from './pages/AdminActivityLog';
 
 export default function App() {
   return (
@@ -33,6 +35,7 @@ export default function App() {
         <Route path="reports" element={<AdminReports />} />
         <Route path="settings" element={<AdminSettings />} />
         <Route path="audit-log" element={<AdminAuditLog />} />
+        <Route path="activity-log" element={<AdminActivityLog />} />
       </Route>
       <Route element={<Layout />}>
         <Route path="/" element={<Discover />} />
@@ -41,6 +44,7 @@ export default function App() {
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/property/:id" element={<Property />} />
         <Route path="/account" element={<ProtectedRoute allowMissingProfile><Account /></ProtectedRoute>} />
+        <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
         <Route path="/owner-application" element={<ProtectedRoute roles={['renter']}><OwnerApplication /></ProtectedRoute>} />
         <Route path="/favorites" element={<ProtectedRoute roles={['renter']}><Favorites /></ProtectedRoute>} />
         <Route path="/my-reservations" element={<ProtectedRoute roles={['renter']}><Reservations /></ProtectedRoute>} />

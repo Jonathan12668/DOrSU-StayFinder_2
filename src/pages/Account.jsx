@@ -499,6 +499,16 @@ export default function Account() {
       // Supabase Auth hashes and stores the new password itself.
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
+      // Record the security event in the user's notification history.
+      // Non-fatal if the notifications migration has not been run yet.
+      await supabase.rpc('notify_self', {
+        p_title: 'Password changed',
+        p_body: 'Your account password was changed successfully. If this was not you, contact an administrator immediately.',
+        p_type: 'password_changed',
+        p_category: 'account',
+      }).then(({ error: notifyError }) => {
+        if (notifyError) console.warn('Password-change notification not recorded:', notifyError.message);
+      });
       setCurrentPassword('');
       setPassword('');
       setConfirmPassword('');

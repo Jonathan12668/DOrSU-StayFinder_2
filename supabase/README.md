@@ -19,6 +19,7 @@ Apply only the files whose objects are not already in your project, in this orde
 9. `review_eligibility_migration.sql` — drops the old completed-only review policy; only renters with a confirmed/completed reservation at that boarding house may rate it (one rating per renter per house).
 10. `profile_preferences_migration.sql` — adds `profiles.preferences` jsonb + column UPDATE grant so dashboard preference toggles persist. Run AFTER `policies.sql`.
 11. `admin_dashboard_migration.sql` — SECURITY DEFINER RPCs `admin_set_user_status`, `admin_set_user_role`, `admin_manage_listing`, `admin_notify_owner_decision` (all re-check `is_admin()`, refuse self-suspension/self-role-change, and write `admin_logs`) plus the admins-only write policy on `amenities`. Required for the Admin Dashboard user/listing actions and CSV-independent audit trail.
+12. `notifications_center_migration.sql` — adds `notifications.category` + `deleted_at`, timeline indexes, category-mapping trigger, event-producer triggers (reservation submitted/cancelled/confirmed/completed/expired, owner-application & listing admin alerts, listing reports, saved-listing updates), `notify_self` RPC, owner notifications inside `admin_manage_listing`, and `cleanup_old_notifications(90)` retention. Run AFTER `admin_dashboard_migration.sql`.
 
 Authentication: keep **Confirm email disabled** so registration creates a renter account immediately. Never let the frontend set `role`; owner grants happen only inside `review_owner_application`.
 

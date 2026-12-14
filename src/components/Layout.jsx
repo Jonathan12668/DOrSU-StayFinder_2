@@ -2,6 +2,7 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { Compass, Heart, CalendarDays, Building2, ShieldCheck, LogOut, Menu, X, CircleUserRound, ClipboardCheck } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import NotificationBell from './NotificationBell';
 
 export default function Layout({ children }) {
   const { user, profile, signOut } = useAuth();
@@ -80,6 +81,7 @@ export default function Layout({ children }) {
                         : 'Loading account'}
                 </small>
               </Link>
+              <NotificationBell />
               <button className="iconbtn" onClick={logout} title="Sign out" aria-label="Sign out">
                 <LogOut size={18} />
               </button>

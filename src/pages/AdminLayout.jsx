@@ -14,6 +14,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 import AdminToasts from '../components/AdminToasts';
+import NotificationBell from '../components/NotificationBell';
 
 function initials(name) {
   return (name || '?')
@@ -33,6 +34,7 @@ const NAV = [
   { to: '/admin/reports', label: 'Reports', icon: Flag },
   { to: '/admin/settings', label: 'Settings', icon: Settings },
   { to: '/admin/audit-log', label: 'Audit Log', icon: ScrollText },
+  { to: '/admin/activity-log', label: 'Activity Log', icon: ScrollText },
 ];
 
 export default function AdminLayout() {
@@ -100,6 +102,7 @@ export default function AdminLayout() {
             <strong>{profile?.full_name || user?.email || 'Administrator'}</strong>
             <small>Administrator</small>
           </div>
+          <NotificationBell className="sf-admin-bell" />
           <span className="sf-admin-avatar" aria-hidden="true">{initials(profile?.full_name)}</span>
         </header>
         <main id="main-content" className="sf-admin-content" tabIndex={-1}>
