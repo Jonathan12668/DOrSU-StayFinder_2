@@ -97,7 +97,7 @@ export default function AdminUsers() {
 
   async function changeRole(target, role) {
     if (role === target.role) return;
-    if (!window.confirm(`Change ${target.full_name}'s role from ${target.role} to ${role}?`)) return;
+    // Confirmation happens in the select handler (so a cancelled change can revert the control).
     setBusyId(target.id);
     setError('');
     const ok = await rpcOrToast(
@@ -175,7 +175,7 @@ export default function AdminUsers() {
                         <label className="sr-only" htmlFor={`role-${u.id}`}>Change role for {u.full_name}</label>
                         <select id={`role-${u.id}`} className="sf-admin-role-select" value={u.role} disabled={isSelf || busyId === u.id}
                           title={isSelf ? 'You cannot change your own role' : undefined}
-                          onChange={e => changeRole(u, e.target.value)}>
+                          onChange={e => { const next = e.target.value; if (!window.confirm(`Change ${u.full_name}'s role from ${u.role} to ${next}?`)) { e.target.value = u.role; return; } changeRole(u, next); }}>
                           {ROLES.map(r => <option key={r} value={r}>{r}</option>)}
                         </select>
                       </div>

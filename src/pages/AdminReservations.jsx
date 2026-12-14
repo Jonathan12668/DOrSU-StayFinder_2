@@ -36,7 +36,7 @@ export default function AdminReservations() {
     setError('');
     const { data, error: qError } = await supabase
       .from('reservations')
-      .select('id,status,move_in_date,requested_quantity,payment_status,created_at,updated_at,renter_id,renter_name_snapshot,renter_email_snapshot,house_name_snapshot,owner_name_snapshot,room_id,rooms(name,house_id,boarding_houses(name,owner_id))')
+      .select('id,status,move_in_date,requested_quantity,payment_status,created_at,updated_at,renter_id,renter_name_snapshot,renter_email_snapshot,house_name_snapshot,owner_name_snapshot,room_id,rooms(room_name,house_id,boarding_houses(house_name,owner_id))')
       .order('created_at', { ascending: false })
       .limit(1000);
     if (qError) { setError(qError.message); setLoading(false); return; }
@@ -49,7 +49,7 @@ export default function AdminReservations() {
     }
     setRows(list.map(r => ({
       ...r,
-      propertyName: r.house_name_snapshot || r.rooms?.boarding_houses?.name || '—',
+      propertyName: r.house_name_snapshot || r.rooms?.boarding_houses?.house_name || '—',
       ownerName: ownerNames[r.rooms?.boarding_houses?.owner_id] || r.owner_name_snapshot || '—',
     })));
     setLoading(false);
@@ -148,7 +148,7 @@ export default function AdminReservations() {
               <dt>Tenant</dt><dd>{selected.renter_name_snapshot || '—'} ({selected.renter_email_snapshot || 'no email'})</dd>
               <dt>Property</dt><dd>{selected.propertyName}</dd>
               <dt>Owner</dt><dd>{selected.ownerName}</dd>
-              <dt>Room</dt><dd>{selected.rooms?.name || '—'}</dd>
+              <dt>Room</dt><dd>{selected.rooms?.room_name || '—'}</dd>
               <dt>Move-in date</dt><dd>{formatDate(selected.move_in_date)}</dd>
               <dt>Quantity</dt><dd>{selected.requested_quantity ?? '—'}</dd>
               <dt>Status</dt><dd>{pill(selected.status)}</dd>

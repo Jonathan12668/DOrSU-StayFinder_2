@@ -244,8 +244,13 @@ export default function OwnerApplications() {
         console.warn('Applicant notification failed:', notifyError.message);
       }
       refreshAdminBadges();
-      toast(`Application ${decision} — applicant notified.`, decision === 'approved' ? 'success' : 'info');
-      setDecisionSuccess(`Application ${decision}.`);
+      if (notifyError) {
+        toast('Decision saved, but applicant notification failed — run the admin migrations in Supabase.', 'error');
+        setDecisionSuccess(`Application ${decision}. Warning: the applicant notification/audit write failed (${notifyError.message}). Check supabase/admin_dashboard_migration.sql + admin_security_hardening_migration.sql were run.`);
+      } else {
+        toast(`Application ${decision} — applicant notified.`, decision === 'approved' ? 'success' : 'info');
+        setDecisionSuccess(`Application ${decision}.`);
+      }
       setRejecting(false);
       setRejectionReason('');
       setDetailRefresh(current => current + 1);

@@ -108,7 +108,7 @@ begin
         raise exception 'Unknown listing action: %.', p_action;
     end if;
 
-    select name into v_name
+    select house_name into v_name
     from public.boarding_houses
     where id = p_house_id;
 

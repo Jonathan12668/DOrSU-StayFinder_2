@@ -257,7 +257,7 @@ as $$
 begin
     perform public.notify_all_admins(
         'New listing awaiting verification',
-        format('%s was listed in %s and needs location verification.', coalesce(NEW.name, 'A boarding house'), coalesce(NEW.barangay, 'an unspecified barangay')),
+        format('%s was listed in %s and needs location verification.', coalesce(NEW.house_name, 'A boarding house'), coalesce(NEW.barangay, 'an unspecified barangay')),
         'listing_awaiting_verification', 'listing', NEW.id,
         'admin-new-listing:' || NEW.id::text
     );
@@ -283,7 +283,7 @@ begin
     if NEW.target_type <> 'listing' then
         return NEW;
     end if;
-    select name into v_name from public.boarding_houses where id = NEW.target_id;
+    select house_name into v_name from public.boarding_houses where id = NEW.target_id;
     perform public.notify_all_admins(
         'Listing reported',
         format('%s was reported: %s', coalesce(v_name, 'A listing'), left(coalesce(NEW.reason, 'No reason given'), 200)),
@@ -318,7 +318,7 @@ begin
             values (
                 fav.renter_id,
                 'Saved listing update',
-                format('%s is no longer available.', coalesce(NEW.name, 'A saved boarding house')),
+                format('%s is no longer available.', coalesce(NEW.house_name, 'A saved boarding house')),
                 'saved_listing_unavailable', 'listing', NEW.id,
                 'saved-unavailable:' || NEW.id::text || ':' || fav.renter_id::text || ':' || NEW.listing_status || ':' || to_char(now(), 'YYYYMMDD')
             )
@@ -416,7 +416,7 @@ begin
         raise exception 'Unknown listing action: %.', p_action;
     end if;
 
-    select name, owner_id into v_name, v_owner
+    select house_name, owner_id into v_name, v_owner
     from public.boarding_houses
     where id = p_house_id;
 

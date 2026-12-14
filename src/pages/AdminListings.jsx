@@ -43,7 +43,7 @@ export default function AdminListings() {
     setError('');
     const [housesRes, reportsRes] = await Promise.all([
       supabase.from('boarding_houses')
-        .select('id,name,barangay,city,listing_status,location_verified,created_at,updated_at,owner_id,latitude,longitude')
+        .select('id,house_name,barangay,listing_status,location_verified,created_at,updated_at,owner_id,latitude,longitude')
         .order('created_at', { ascending: false })
         .limit(1000),
       supabase.from('reports')
@@ -61,7 +61,7 @@ export default function AdminListings() {
       const { data } = await supabase.from('profiles').select('id,full_name').in('id', ownerIds);
       ownerNames = Object.fromEntries((data || []).map(p => [p.id, p.full_name]));
     }
-    setHouses(rows.map(r => ({ ...r, ownerName: ownerNames[r.owner_id] || r.owner_id })));
+    setHouses(rows.map(r => ({ ...r, name: r.house_name, ownerName: ownerNames[r.owner_id] || r.owner_id })));
     setReports(reportsRes.data || []);
     setLoading(false);
   }, []);
@@ -87,7 +87,7 @@ export default function AdminListings() {
       (verifiedFilter === 'all' || String(h.location_verified) === verifiedFilter) &&
       (barangayFilter === 'all' || h.barangay === barangayFilter) &&
       (ownerFilter === 'all' || h.owner_id === ownerFilter) &&
-      (!q || `${h.name} ${h.barangay || ''} ${h.city || ''} ${h.ownerName || ''}`.toLowerCase().includes(q)),
+      (!q || `${h.name} ${h.barangay || ''} ${h.ownerName || ''}`.toLowerCase().includes(q)),
     );
     rows = [...rows].sort((a, b) => {
       if (sort === 'name') return a.name.localeCompare(b.name);
@@ -117,7 +117,8 @@ export default function AdminListings() {
       toast(`Could not ${action} listing.`, 'error');
       return;
     }
-    toast(`Listing “${house.name}” ${action}d.` , 'success');
+    const verb = { verify: 'verified', unpublish: 'unpublished', republish: 'republished', flag: 'flagged', delete: 'deleted' }[action] || action;
+    toast(`Listing “${house.name}” ${verb}.`, 'success');
     refreshAdminBadges();
     load();
   }
@@ -190,7 +191,7 @@ export default function AdminListings() {
                 <tr key={house.id}>
                   <td><strong>{house.name}</strong>{reportedIds.has(house.id) && <span className="sf-admin-pill danger">Reported</span>}</td>
                   <td>{house.ownerName}</td>
-                  <td>{house.barangay || '—'}{house.city ? `, ${house.city}` : ''}</td>
+                  <td>{house.barangay || '—'}</td>
                   <td>{pill(house.listing_status)}</td>
                   <td>{house.location_verified
                     ? <span className="sf-admin-pill ok"><MapPin size={13} /> Verified</span>

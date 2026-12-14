@@ -74,11 +74,11 @@ export default function AdminOverview() {
         supabase.from('reservations').select('id', { count: 'exact', head: true }),
         supabase.from('reports').select('id', { count: 'exact', head: true }).eq('report_status', 'open'),
         supabase.from('owner_applications').select('id,applicant_full_name,created_at').eq('status', 'pending').order('created_at', { ascending: true }).limit(5),
-        supabase.from('boarding_houses').select('id,name,barangay,created_at,listing_status').eq('location_verified', false).order('created_at', { ascending: true }).limit(5),
+        supabase.from('boarding_houses').select('id,house_name,barangay,created_at,listing_status').eq('location_verified', false).order('created_at', { ascending: true }).limit(5),
         supabase.from('profiles').select('created_at').gte('created_at', sinceIso).limit(10000),
         supabase.from('reservations').select('created_at').gte('created_at', sinceIso).limit(10000),
         supabase.from('profiles').select('id,full_name,created_at').order('created_at', { ascending: false }).limit(4),
-        supabase.from('boarding_houses').select('id,name,created_at').order('created_at', { ascending: false }).limit(4),
+        supabase.from('boarding_houses').select('id,house_name,created_at').order('created_at', { ascending: false }).limit(4),
         supabase.from('reservations').select('id,status,updated_at,renter_name_snapshot').order('updated_at', { ascending: false }).limit(4),
       ]);
       if (cancelled) return;
@@ -99,7 +99,7 @@ export default function AdminOverview() {
       setReservationDates((reservationRows.data || []).map(r => r.created_at));
       const feed = [
         ...(recentUsers.data || []).map(r => ({ kind: 'registration', at: r.created_at, text: `${r.full_name} registered`, icon: UserPlus })),
-        ...(recentListings.data || []).map(r => ({ kind: 'listing', at: r.created_at, text: `New listing: ${r.name}`, icon: Building2 })),
+        ...(recentListings.data || []).map(r => ({ kind: 'listing', at: r.created_at, text: `New listing: ${r.house_name}`, icon: Building2 })),
         ...(recentReservations.data || []).map(r => ({ kind: 'reservation', at: r.updated_at, text: `Reservation ${r.status} — ${r.renter_name_snapshot || 'tenant'}`, icon: CalendarDays })),
       ].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 8);
       setActivity(feed);
@@ -161,7 +161,7 @@ export default function AdminOverview() {
             {unverified.map(house => (
               <Link key={house.id} className="sf-admin-attention-row" to="/admin/listings">
                 <MapPin size={17} />
-                <span>Unverified location — <strong>{house.name}</strong> ({house.barangay || 'no barangay'})</span>
+                <span>Unverified location — <strong>{house.house_name}</strong> ({house.barangay || 'no barangay'})</span>
                 <span className="sf-admin-pill warn">Verify location</span>
               </Link>
             ))}

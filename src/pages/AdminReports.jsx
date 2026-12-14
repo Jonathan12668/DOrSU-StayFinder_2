@@ -120,15 +120,15 @@ export default function AdminReports() {
                   <td>{formatDate(report.created_at)}</td>
                   <td>
                     <div className="sf-admin-row-actions">
-                      {report.report_status !== 'investigating' && (
+                      {report.report_status === 'open' && (
                         <button type="button" className="sf-admin-btn" disabled={busyId === report.id}
                           onClick={() => updateStatus(report, 'investigating')}><ShieldAlert size={15} /> Investigate</button>
                       )}
-                      {report.report_status !== 'resolved' && (
+                      {(report.report_status === 'open' || report.report_status === 'investigating') && (
                         <button type="button" className="sf-admin-btn" disabled={busyId === report.id}
                           onClick={() => updateStatus(report, 'resolved')}><Check size={15} /> Resolve</button>
                       )}
-                      {report.report_status !== 'dismissed' && (
+                      {(report.report_status === 'open' || report.report_status === 'investigating') && (
                         <button type="button" className="sf-admin-btn danger" disabled={busyId === report.id}
                           onClick={() => updateStatus(report, 'dismissed')}><X size={15} /> Dismiss</button>
                       )}

@@ -28,6 +28,16 @@ export function AuthProvider({ children }) {
       return null;
     }
 
+    // Suspended accounts are signed out immediately in the app so a
+    // still-valid JWT cannot keep browsing protected pages. (Server-side
+    // RLS still governs API access; see docs/ADMIN_SECURITY_AUDIT.md.)
+    if (data && data.account_status === 'suspended') {
+      setProfile(null);
+      setProfileError('Your account has been suspended. Contact an administrator.');
+      await supabase.auth.signOut();
+      return null;
+    }
+
     setProfile(data);
     setProfileError(data ? '' : 'Your account profile is unavailable.');
     return data;

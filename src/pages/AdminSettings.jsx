@@ -91,11 +91,11 @@ export default function AdminSettings() {
         ]);
       } else if (kind === 'listings') {
         const { data, error: qError } = await supabase.from('boarding_houses')
-          .select('id,name,barangay,city,listing_status,location_verified,owner_id,created_at').order('created_at').limit(10000);
+          .select('id,house_name,barangay,listing_status,location_verified,owner_id,created_at').order('created_at').limit(10000);
         if (qError) throw qError;
         downloadCsv('stayfinder-listings.csv', [
-          ['id', 'name', 'barangay', 'city', 'listing_status', 'location_verified', 'owner_id', 'created_at'],
-          ...(data || []).map(h => [h.id, h.name, h.barangay || '', h.city || '', h.listing_status, h.location_verified, h.owner_id, formatDate(h.created_at)]),
+          ['id', 'name', 'barangay', 'listing_status', 'location_verified', 'owner_id', 'created_at'],
+          ...(data || []).map(h => [h.id, h.house_name, h.barangay || '', h.listing_status, h.location_verified, h.owner_id, formatDate(h.created_at)]),
         ]);
       } else {
         const { data, error: qError } = await supabase.from('reservations')
