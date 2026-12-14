@@ -16,6 +16,7 @@ Apply only the files whose objects are not already in your project, in this orde
 6. `payment_migration.sql` — payment support for the PayMongo edge functions in `functions/`.
 7. `renter_cancel_migration.sql` — `cancel_reservation(uuid)` SECURITY DEFINER RPC used by My Reservations (pending/approved only, own reservations only).
 8. `favorites_privileges_migration.sql` — fixes `permission denied for table favorites` (42501): issues the missing table GRANTs that RLS policies alone don't provide. Safe to run even if only Favorites is broken.
+9. `review_eligibility_migration.sql` — drops the old completed-only review policy; only renters with a confirmed/completed reservation at that boarding house may rate it (one rating per renter per house).
 
 Authentication: keep **Confirm email disabled** so registration creates a renter account immediately. Never let the frontend set `role`; owner grants happen only inside `review_owner_application`.
 

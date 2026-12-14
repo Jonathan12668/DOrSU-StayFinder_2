@@ -421,7 +421,9 @@ using (
     or public.is_admin()
 );
 
-create policy "renter create review"
+-- Only renters who are part of the house (confirmed/completed reservation
+-- at that house, referenced by reservation_id) may rate it.
+create policy "renter create review if part of house"
 on public.reviews
 for insert
 to authenticated
@@ -429,10 +431,15 @@ with check (
     renter_id = auth.uid()
     and exists (
         select 1
-        from public.reservations x
-        where x.id = reservation_id
-          and x.renter_id = auth.uid()
-          and x.status = 'completed'
+        from public.reservations r
+        join public.rooms rm on rm.id = r.room_id
+        where r.id = reservation_id
+          and r.renter_id = auth.uid()
+          and rm.house_id = house_id
+          and r.status in (
+              'confirmed'::public.reservation_status,
+              'completed'::public.reservation_status
+          )
     )
 );
 
