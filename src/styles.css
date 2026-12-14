@@ -1080,3 +1080,13 @@ input[type="checkbox"],input[type="radio"]{min-height:auto;width:20px;height:20p
 .footer-links a{font-weight:600;color:var(--teal-dark);min-height:44px;display:inline-flex;align-items:center}
 .footer-links a:hover{text-decoration:underline}
 .field-error{display:block;color:var(--danger,#b3261e);font-size:14px;font-weight:600;margin-top:6px}
+.sf-rate-backdrop{position:fixed;inset:0;background:rgba(10,25,22,.55);display:grid;place-items:center;z-index:80;padding:16px}
+.sf-rate-popup{position:relative;background:#fff;border-radius:18px;max-width:460px;width:100%;padding:28px;box-shadow:0 24px 60px rgba(10,25,22,.35);text-align:center}
+.sf-rate-popup h2{margin:6px 0 8px;font-size:24px}
+.sf-rate-popup label{display:grid;gap:6px;text-align:left;font-weight:600;margin:14px 0}
+.sf-rate-close{position:absolute;top:12px;right:12px}
+.sf-stars{display:flex;justify-content:center;gap:4px;margin:16px 0 4px}
+.sf-star{background:none;border:0;padding:4px;min-width:44px;min-height:44px;display:grid;place-items:center;color:#b9c8c1;cursor:pointer;border-radius:10px}
+.sf-star.filled{color:#f5a524}
+.sf-rate-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+@media (max-width:480px){.sf-rate-popup{padding:22px 16px}.sf-rate-actions .btn{flex:1}}
