@@ -589,6 +589,8 @@ using (public.is_admin());
 
 revoke update on public.profiles from anon, authenticated;
 grant update(full_name, phone)
+-- NOTE: preferences column grant lives in profile_preferences_migration.sql
+-- (run it AFTER policies.sql so the column exists and the grant survives).
 on public.profiles
 to authenticated;
 

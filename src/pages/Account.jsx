@@ -140,9 +140,20 @@ export default function Account() {
   const [ownerApplication, setOwnerApplication] = useState(null);
   const [ownerApplicationLoading, setOwnerApplicationLoading] = useState(true);
   const [ownerApplicationError, setOwnerApplicationError] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [currentVisible, setCurrentVisible] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
+  const [confirmVisible, setConfirmVisible] = useState(false);
+  const [preferences, setPreferences] = useState({
+    email_notifications: true,
+    reservation_status_emails: true,
+    show_name_on_reviews: true,
+  });
+  const [preferencesBusy, setPreferencesBusy] = useState(false);
+  const [preferencesError, setPreferencesError] = useState('');
+  const [preferencesSuccess, setPreferencesSuccess] = useState('');
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordError, setPasswordError] = useState('');
   const [passwordSuccess, setPasswordSuccess] = useState('');
@@ -356,6 +367,42 @@ export default function Account() {
     };
   }, [user, profile, refreshProfile]);
 
+  useEffect(() => {
+    if (profile?.preferences && typeof profile.preferences === 'object') {
+      setPreferences(current => ({ ...current, ...profile.preferences }));
+    }
+  }, [profile]);
+
+  async function togglePreference(key) {
+    if (!supabase || !user || preferencesBusy) return;
+    const previous = preferences;
+    const next = { ...preferences, [key]: !preferences[key] };
+    setPreferences(next);
+    setPreferencesError('');
+    setPreferencesSuccess('');
+    setPreferencesBusy(true);
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .update({ preferences: next })
+        .eq('id', user.id)
+        .select('id,preferences')
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('No profile row was updated. Please reload and try again.');
+      setPreferencesSuccess('Preferences saved.');
+    } catch (error) {
+      setPreferences(previous);
+      setPreferencesError(
+        /preferences/i.test(error.message || '')
+          ? 'Saving preferences needs the profile_preferences_migration.sql run in Supabase (SQL Editor).'
+          : (error.message || 'Unable to save preferences.')
+      );
+    } finally {
+      setPreferencesBusy(false);
+    }
+  }
+
   async function saveProfile(event) {
     event.preventDefault();
     setProfileErrorMessage('');
@@ -376,6 +423,10 @@ export default function Account() {
     }
     if (phone.length > 30) {
       setProfileErrorMessage('Your contact number must be 30 characters or fewer.');
+      return;
+    }
+    if (phone && !/^[+0-9][0-9\s\-()]{6,29}$/.test(phone)) {
+      setProfileErrorMessage('Enter a valid contact number using digits, spaces, +, - or parentheses (7–30 characters).');
       return;
     }
     if (!supabase || !user) {
@@ -416,26 +467,42 @@ export default function Account() {
     setPasswordError('');
     setPasswordSuccess('');
 
+    if (!supabase || !user?.email) {
+      setPasswordError('Password updates are unavailable because Supabase is not configured.');
+      return;
+    }
     if (password.length < 8) {
-      setPasswordError('Your password must contain at least 8 characters.');
+      setPasswordError('Your new password must contain at least 8 characters (same rule as sign-up).');
       return;
     }
     if (password !== confirmPassword) {
-      setPasswordError('Your passwords do not match.');
+      setPasswordError('Your new passwords do not match.');
       return;
     }
-    if (!supabase) {
-      setPasswordError('Password updates are unavailable because Supabase is not configured.');
+    if (password === currentPassword) {
+      setPasswordError('Your new password must be different from your current password.');
       return;
     }
 
     setPasswordBusy(true);
     try {
+      // Verify the current password server-side by re-signing in with it.
+      // This refreshes the session token; it does not log the user out.
+      const { error: verifyError } = await supabase.auth.signInWithPassword({
+        email: user.email,
+        password: currentPassword,
+      });
+      if (verifyError) {
+        setPasswordError('Your current password is incorrect.');
+        return;
+      }
+      // Supabase Auth hashes and stores the new password itself.
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
+      setCurrentPassword('');
       setPassword('');
       setConfirmPassword('');
-      setPasswordSuccess('Your password has been updated successfully.');
+      setPasswordSuccess('Your password has been updated successfully. You are still signed in.');
     } catch (error) {
       setPasswordError(error.message || 'Unable to update your password.');
     } finally {
@@ -747,6 +814,27 @@ export default function Account() {
             {passwordSuccess && <Notice type="success">{passwordSuccess}</Notice>}
             <form className="form profile-form" onSubmit={updatePassword}>
               <label>
+                Current password
+                <div className="profile-password-field">
+                  <input
+                    type={currentVisible ? 'text' : 'password'}
+                    value={currentPassword}
+                    onChange={event => setCurrentPassword(event.target.value)}
+                    autoComplete="current-password"
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="profile-password-toggle"
+                    onClick={() => setCurrentVisible(value => !value)}
+                    aria-label={currentVisible ? 'Hide current password' : 'Show current password'}
+                    aria-pressed={currentVisible}
+                  >
+                    {currentVisible ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                </div>
+              </label>
+              <label>
                 New password
                 <div className="profile-password-field">
                   <input
@@ -762,7 +850,8 @@ export default function Account() {
                     type="button"
                     className="profile-password-toggle"
                     onClick={() => setPasswordVisible(value => !value)}
-                    aria-label={passwordVisible ? 'Hide passwords' : 'Show passwords'}
+                    aria-label={passwordVisible ? 'Hide new password' : 'Show new password'}
+                    aria-pressed={passwordVisible}
                   >
                     {passwordVisible ? <EyeOff size={17} /> : <Eye size={17} />}
                   </button>
@@ -770,14 +859,25 @@ export default function Account() {
               </label>
               <label>
                 Confirm new password
-                <input
-                  type={passwordVisible ? 'text' : 'password'}
-                  value={confirmPassword}
-                  onChange={event => setConfirmPassword(event.target.value)}
-                  autoComplete="new-password"
-                  minLength={8}
-                  required
-                />
+                <div className="profile-password-field">
+                  <input
+                    type={confirmVisible ? 'text' : 'password'}
+                    value={confirmPassword}
+                    onChange={event => setConfirmPassword(event.target.value)}
+                    autoComplete="new-password"
+                    minLength={8}
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="profile-password-toggle"
+                    onClick={() => setConfirmVisible(value => !value)}
+                    aria-label={confirmVisible ? 'Hide confirm new password' : 'Show confirm new password'}
+                    aria-pressed={confirmVisible}
+                  >
+                    {confirmVisible ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                </div>
               </label>
               <p id="password-guidance" className="profile-password-guidance">
                 Use at least 8 characters. {confirmPassword && (
@@ -822,8 +922,35 @@ export default function Account() {
               </div>
               <span className="profile-preference-state">Account email</span>
             </div>
+            {preferencesError && <Notice type="error">{preferencesError}</Notice>}
+            {preferencesSuccess && <Notice type="success">{preferencesSuccess}</Notice>}
+            {[
+              ['email_notifications', 'Email notifications', 'General account announcements by email.'],
+              ['reservation_status_emails', 'Reservation status emails', 'Updates when your reservation is approved, rejected or confirmed.'],
+              ['show_name_on_reviews', 'Show my name on reviews', 'Display your name next to ratings you submit for boarding houses.'],
+            ].map(([key, title, description]) => (
+              <div className="profile-preference-row" key={key}>
+                <span className="profile-preference-icon"><Mail size={18} /></span>
+                <div>
+                  <strong>{title}</strong>
+                  <p>{description}</p>
+                </div>
+                <label className="sf-switch">
+                  <span className="sr-only">{title}</span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-checked={!!preferences[key]}
+                    checked={!!preferences[key]}
+                    disabled={preferencesBusy}
+                    onChange={() => togglePreference(key)}
+                  />
+                  <span className="sf-switch-track" aria-hidden="true" />
+                </label>
+              </div>
+            ))}
             <p className="profile-preferences-note">
-              This project does not define additional user preference fields. No notification or visibility settings are being changed here.
+              Changes save immediately to your profile in the database and apply only to your account.
             </p>
           </section>
         )}
