@@ -942,9 +942,9 @@ export default function Workspace({ role }) {
           <p className="muted">Accounts read directly from profiles. Roles can only change through trusted database operations, never from this list.</p>
         </div>
       </div>
-      {users.length ? <table className="sf-analytics-table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Joined</th></tr></thead><tbody>
+      {users.length ? <div className="sf-table-scroll"><table className="sf-analytics-table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Joined</th></tr></thead><tbody>
         {users.map(u => <tr key={u.id}><td>{u.full_name}</td><td>{u.email}</td><td>{u.role}</td><td>{u.account_status}</td><td>{u.created_at ? new Date(u.created_at).toLocaleDateString('en-PH') : ''}</td></tr>)}
-      </tbody></table> : <div className="empty"><h3>No user accounts visible</h3><p>Profiles permitted by RLS will appear here.</p></div>}
+      </tbody></table></div> : <div className="empty"><h3>No user accounts visible</h3><p>Profiles permitted by RLS will appear here.</p></div>}
 
       <div className="sectionhead compact">
         <div>
@@ -1018,6 +1018,9 @@ export default function Workspace({ role }) {
 export function OwnerReservations() {
   const { user } = useAuth();
   const [rows, setRows] = useState([]);
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [propertyFilter, setPropertyFilter] = useState('all');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
@@ -1093,13 +1096,47 @@ export function OwnerReservations() {
     }
   }
 
+  const propertyNames = [...new Set(rows.map((r) => r.room?.boarding_house?.house_name).filter(Boolean))];
+  const visibleRows = rows.filter((r) => {
+    const haystack = `${r.renter_name_snapshot || ''} ${r.room?.room_name || ''} ${r.room?.boarding_house?.house_name || ''}`.toLowerCase();
+    if (query.trim() && !haystack.includes(query.trim().toLowerCase())) return false;
+    if (statusFilter !== 'all' && r.status !== statusFilter) return false;
+    if (propertyFilter !== 'all' && r.room?.boarding_house?.house_name !== propertyFilter) return false;
+    return true;
+  });
+  const hasFilters = query.trim() || statusFilter !== 'all' || propertyFilter !== 'all';
+
   return <section className="section">
     <span className="eyebrow">OWNER WORKSPACE</span>
     <h1>Reservation requests</h1>
-    <p className="muted">Review and approve or reject reservation requests for your properties.</p>
+    <p className="muted">Review and approve or reject reservation requests for your properties. Pending requests need your decision first.</p>
+    {!loading && rows.length > 0 && <div className="sf-filter-bar">
+      <label>Search renter, room or property
+        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="e.g. student name or room" />
+      </label>
+      <label>Status
+        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <option value="all">All statuses</option>
+          <option value="pending">Pending</option>
+          <option value="approved">Approved</option>
+          <option value="awaiting_payment">Awaiting payment</option>
+          <option value="confirmed">Confirmed</option>
+          <option value="rejected">Rejected</option>
+          <option value="cancelled">Cancelled</option>
+          <option value="completed">Completed</option>
+        </select>
+      </label>
+      <label>Property
+        <select value={propertyFilter} onChange={(e) => setPropertyFilter(e.target.value)}>
+          <option value="all">All properties</option>
+          {propertyNames.map((name) => <option key={name} value={name}>{name}</option>)}
+        </select>
+      </label>
+      {hasFilters && <button type="button" className="btn ghost" onClick={() => { setQuery(''); setStatusFilter('all'); setPropertyFilter('all'); }}>Clear filters</button>}
+    </div>}
     {error && <Notice type="error">{error}</Notice>}
     {notice && <Notice type="success">{notice}</Notice>}
-    {loading ? <div className="state">Loading reservations…</div> : rows.length ? rows.map(reservation =>
+    {loading ? <div className="state">Loading reservations…</div> : rows.length ? (visibleRows.length ? visibleRows.map(reservation =>
       <div className="listrow sf-owner-listing" key={reservation.id}>
         <div>
           <b>{reservation.room?.boarding_house?.house_name || 'Property reservation'}</b>
@@ -1135,6 +1172,6 @@ export function OwnerReservations() {
           )}
         </div>
       </div>
-    ) : <div className="empty"><h3>No reservations yet</h3><p>Reservation requests for your properties will appear here.</p></div>}
+    ) : <div className="empty"><h3>No reservations match your filters</h3><p>Try a different search, status, or property.</p><button type="button" className="btn primary" onClick={() => { setQuery(''); setStatusFilter('all'); setPropertyFilter('all'); }}>Clear filters</button></div>) : <div className="empty"><h3>No reservations yet</h3><p>Reservation requests for your properties will appear here.</p></div>}
   </section>;
 }

@@ -7,7 +7,8 @@ import {
   ArrowUpRight,
   List,
   Map as MapIcon,
-  LocateFixed
+  LocateFixed,
+  House
 } from 'lucide-react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -247,6 +248,9 @@ export default function Discover() {
           house_photos (
             image_path
           ),
+          house_amenities (
+            amenities ( amenity_name )
+          ),
           reviews (
             rating
           )
@@ -326,7 +330,7 @@ export default function Discover() {
         <div className="hero-visual" aria-hidden="true">
           <div className="hero-orbit orbit-one" />
           <div className="hero-orbit orbit-two" />
-          <div className="hero-house">⌂</div>
+          <div className="hero-house"><House aria-hidden="true" /></div>
           <div className="hero-float float-top">
             <span className="float-dot" /> Student-friendly stays
           </div>
@@ -505,6 +509,9 @@ export default function Discover() {
               <div className="propertygrid">
                 {rows.map(property => {
                   const image = property.cover_image || property.house_photos?.[0]?.image_path;
+                  const prices = (property.rooms || []).map((r) => Number(r.price)).filter((p) => p > 0);
+                  const lowPrice = prices.length ? Math.min(...prices) : 0;
+                  const facilities = (property.house_amenities || []).map((h) => h.amenities?.amenity_name).filter(Boolean).slice(0, 3);
                   return (
                     <article className="propertycard" key={property.id}>
                       <div className="propertyphoto">
@@ -522,12 +529,18 @@ export default function Discover() {
                         </div>
                         <h3>{property.house_name}</h3>
                         <p>{(property.description || 'Student accommodation near DOrSU.').slice(0, 115)}</p>
+                        {facilities.length > 0 && (
+                          <div className="property-facilities" aria-label="Property facilities">
+                            {facilities.map((name) => <span className="facility-chip" key={name}>{name}</span>)}
+                          </div>
+                        )}
                         <div className="propertyfoot">
                           <span>
                             {property.rooms?.length
                               ? `${property.rooms.length} room option${property.rooms.length > 1 ? 's' : ''}`
                               : 'Room details available'}
                           </span>
+                          {lowPrice > 0 && <strong>₱{lowPrice.toLocaleString('en-PH')}<small> /month</small></strong>}
                           <Link to={`/property/${property.id}`} aria-label={`View ${property.house_name}`}>
                             <ArrowUpRight />
                           </Link>

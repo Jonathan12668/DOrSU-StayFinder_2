@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
+import { Eye, EyeOff } from 'lucide-react';
 import Notice from '../components/Notice';
 
 export default function Auth({ register = false }) {
@@ -17,6 +18,7 @@ export default function Auth({ register = false }) {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [forgot, setForgot] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const { configured } = useAuth();
   const nav = useNavigate();
@@ -208,15 +210,26 @@ export default function Auth({ register = false }) {
             {!forgot && (
               <label>
                 Password
-                <input
-                  type="password"
-                  name="password"
-                  value={f.password}
-                  onChange={change}
-                  minLength={8}
-                  required
-                  autoComplete={register ? 'new-password' : 'current-password'}
-                />
+                <span className="password-wrap">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    name="password"
+                    value={f.password}
+                    onChange={change}
+                    minLength={8}
+                    required
+                    autoComplete={register ? 'new-password' : 'current-password'}
+                  />
+                  <button
+                    type="button"
+                    className="password-toggle"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
+                  >
+                    {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                  </button>
+                </span>
               </label>
             )}
 
