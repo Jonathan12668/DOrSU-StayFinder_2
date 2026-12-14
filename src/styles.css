@@ -905,3 +905,29 @@ body{min-width:0}
     width: 100%;
   }
 }
+
+/* Owner workspace sections, analytics and admin table */
+.sf-owner-nav{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 22px}
+.sf-owner-nav a{display:inline-flex;align-items:center;gap:7px;padding:9px 14px;border:1px solid var(--line,#d9e2dd);border-radius:999px;background:#fff;color:#29443a;font-weight:600;font-size:14px;text-decoration:none}
+.sf-owner-nav a.active{background:#14532d;color:#fff;border-color:#14532d}
+.sf-quick-actions{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0 24px}
+.sf-theme-listings{border-left:6px solid #0f766e;padding-left:16px}
+.sf-theme-manage{border-left:6px solid #b45309;padding-left:16px}
+.sf-manage-row{border-color:#f2d7ae;background:#fffaf2}
+.sf-room-group{margin-bottom:26px}
+.sf-room-group h3{margin:0 0 8px}
+.sf-avail-yes{color:#237348}.sf-avail-no{color:#a34a42}
+.sf-facility-grid{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.sf-facility-chip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line,#d9e2dd);border-radius:999px;padding:8px 14px;background:#fff;cursor:pointer;font-weight:600}
+.sf-analytics-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;margin:18px 0}
+.sf-analytics-panel{background:#fff;border:1px solid var(--line,#d9e2dd);border-radius:14px;padding:18px;margin-bottom:18px}
+.sf-analytics-panel h2{font-size:19px;margin:0 0 6px}
+.sf-bar-row{display:grid;grid-template-columns:150px 1fr 110px;gap:12px;align-items:center;margin:9px 0;font-size:14px}
+.sf-bar-label{text-transform:capitalize;color:#44554d}
+.sf-bar-track{height:12px;background:#edf3f1;border-radius:999px;overflow:hidden;display:block}
+.sf-bar-fill{display:block;height:100%;background:#0f766e;border-radius:999px;min-width:2px}
+.sf-analytics-table{width:100%;border-collapse:collapse;font-size:14px}
+.sf-analytics-table th,.sf-analytics-table td{border-bottom:1px solid #e3eae6;padding:10px 8px;text-align:left}
+.sf-analytics-note{font-size:13px;max-width:760px}
+.sf-owner-nav a:focus-visible,.sf-facility-chip:focus-within{outline:3px solid #94a598;outline-offset:2px}
+@media (max-width:640px){.sf-bar-row{grid-template-columns:110px 1fr 80px}}

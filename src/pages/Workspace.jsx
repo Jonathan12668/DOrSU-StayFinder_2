@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
   MapPin,
   Search,
@@ -14,12 +14,19 @@ import {
   Check,
   FileCheck2,
   ShieldAlert,
+  Sparkles,
+  BarChart3,
+  LayoutDashboard,
+  ListChecks,
+  Wrench,
+  Users,
 } from 'lucide-react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import Notice from '../components/Notice';
+import { ownerTotals, roomAvailability } from '../lib/analytics';
 
 const MATI_CENTER = [6.9547, 126.2166];
 
@@ -615,12 +622,79 @@ function ManageRooms({ property, onClose, onRoomsChanged }) {
   </div>;
 }
 
+function FacilitiesManager({ property, onClose }) {
+  const [amenities, setAmenities] = useState([]);
+  const [selected, setSelected] = useState(new Set());
+  const [busyId, setBusyId] = useState('');
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    let live = true;
+    async function load() {
+      if (!supabase) return;
+      const [{ data: all, error: e1 }, { data: links, error: e2 }] = await Promise.all([
+        supabase.from('amenities').select('*').order('amenity_name'),
+        supabase.from('house_amenities').select('amenity_id').eq('house_id', property.id),
+      ]);
+      if (!live) return;
+      if (e1) setMessage(e1.message);
+      else if (e2) setMessage(e2.message);
+      else {
+        setAmenities(all || []);
+        setSelected(new Set((links || []).map((l) => l.amenity_id)));
+      }
+    }
+    load();
+    return () => { live = false; };
+  }, [property.id]);
+
+  async function toggle(amenity) {
+    if (!supabase || busyId) return;
+    setBusyId(amenity.id); setMessage('');
+    const has = selected.has(amenity.id);
+    const { error } = has
+      ? await supabase.from('house_amenities').delete().eq('house_id', property.id).eq('amenity_id', amenity.id)
+      : await supabase.from('house_amenities').insert({ house_id: property.id, amenity_id: amenity.id });
+    setBusyId('');
+    if (error) { setMessage(error.message); return; }
+    setSelected((current) => {
+      const next = new Set(current);
+      if (has) next.delete(amenity.id); else next.add(amenity.id);
+      return next;
+    });
+  }
+
+  return <div className="sf-location-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <section className="sf-owner-dialog" role="dialog" aria-modal="true" aria-labelledby="sf-facilities-title">
+      <header>
+        <div><span className="eyebrow">PROPERTY FACILITIES</span><h2 id="sf-facilities-title">Facilities · {property.house_name}</h2></div>
+        <button className="iconbtn" type="button" onClick={onClose} aria-label="Close"><X /></button>
+      </header>
+      <p className="muted">Toggle the facilities shown to students on your public listing. Changes save immediately through database policies.</p>
+      {message && <p className="sf-location-message" role="alert">{message}</p>}
+      {amenities.length ? <div className="sf-facility-grid">
+        {amenities.map((a) => (
+          <label key={a.id} className="sf-facility-chip">
+            <input type="checkbox" checked={selected.has(a.id)} disabled={busyId === a.id} onChange={() => toggle(a)} />
+            {a.amenity_name}
+          </label>
+        ))}
+      </div> : <p className="muted">No facilities are defined in the database yet. Ask an administrator to add entries to the amenities table.</p>}
+    </section>
+  </div>;
+}
+
 export default function Workspace({ role }) {
   const { user, profile } = useAuth();
+  const location = useLocation();
+  const ownerSection = location.pathname.replace('/owner', '').split('/')[1] || 'overview';
   const [rows, setRows] = useState([]);
   const [stats, setStats] = useState({});
   const [reports, setReports] = useState([]);
   const [allHouses, setAllHouses] = useState([]);
+  const [ownerReservations, setOwnerReservations] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [managingFacilities, setManagingFacilities] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [editingLocation, setEditingLocation] = useState(null);
@@ -644,6 +718,11 @@ export default function Workspace({ role }) {
         if (error) setError(error.message);
         setRows(data || []);
         setStats({ properties: data?.length || 0 });
+        const { data: resData } = await supabase
+          .from('reservations')
+          .select('id,status,requested_quantity,room_id')
+          .in('room_id', (data || []).flatMap((h) => (h.rooms || []).map((r) => r.id)));
+        if (live) setOwnerReservations(resData || []);
       } else if (role === 'admin') {
         const names = ['profiles', 'boarding_houses', 'reservations', 'reports'];
         const [
@@ -665,6 +744,10 @@ export default function Workspace({ role }) {
         });
         if (reportsResult.error) setError(reportsResult.error.message);
         else setReports(reportsResult.data || []);
+        const { data: usersData } = await supabase.from('profiles')
+          .select('id,full_name,email,phone,role,account_status,created_at')
+          .order('created_at', { ascending: false }).limit(50);
+        if (live) setUsers(usersData || []);
         if (housesResult.error) setError(housesResult.error.message);
         else setAllHouses(housesResult.data || []);
       }
@@ -736,38 +819,103 @@ export default function Workspace({ role }) {
     setNotice(`Listing status updated to ${listingStatus}.`);
   }
 
+  const totals = useMemo(() => ownerTotals(rows, ownerReservations), [rows, ownerReservations]);
+
   return <section className="section">
     <div className="sectionhead"><div><span className="eyebrow">{role === 'owner' ? 'OWNER WORKSPACE' : 'PLATFORM ADMINISTRATION'}</span><h1>{role === 'owner' ? 'Manage your properties' : 'StayFinder overview'}</h1><p className="muted">Welcome, {profile?.full_name || 'user'}.</p></div></div>
     {error && <Notice type="error">{error}</Notice>}
     {notice && <Notice type="success">{notice}</Notice>}
     {role === 'owner' ? <>
-      <div className="statgrid"><div className="stat"><small>Your properties</small><b>{stats.properties || 0}</b></div><div className="stat"><small>Published listings</small><b>{rows.filter(row => row.listing_status === 'active').length}</b></div><div className="stat"><small>Needs attention</small><b>{rows.filter(row => row.listing_status !== 'active').length}</b></div></div>
-      <div className="sectionhead compact">
-        <h2>Your listings</h2>
-        <div className="sf-owner-heading-actions">
-          <span className="muted">Manage property details, room options, and map pins.</span>
-          <button className="btn primary" type="button" onClick={() => setAddingListing(true)}><Plus size={16}/>Post boarding house</button>
+      <nav className="sf-owner-nav" aria-label="Owner workspace sections">
+        <NavLink to="/owner" end><LayoutDashboard size={16}/>Overview</NavLink>
+        <NavLink to="/owner/listings"><ListChecks size={16}/>Your Listings</NavLink>
+        <NavLink to="/owner/manage"><Wrench size={16}/>Manage Your Properties</NavLink>
+        <NavLink to="/owner/rooms"><BedDouble size={16}/>Room Management</NavLink>
+        <NavLink to="/owner/reservations"><FileCheck2 size={16}/>Reservations{totals.pendingRequests ? ` (${totals.pendingRequests} pending)` : ''}</NavLink>
+        <NavLink to="/owner/analytics"><BarChart3 size={16}/>Analytics</NavLink>
+      </nav>
+
+      {(ownerSection === 'overview' || !['listings', 'manage', 'rooms'].includes(ownerSection)) && <>
+        <div className="statgrid">
+          <div className="stat"><small>Total properties</small><b>{totals.properties}</b></div>
+          <div className="stat"><small>Active listings</small><b>{totals.activeListings}</b></div>
+          <div className="stat"><small>Total rooms</small><b>{totals.rooms}</b></div>
+          <div className="stat"><small>Available units</small><b>{totals.availableUnits}</b></div>
+          <div className="stat"><small>Occupied units</small><b>{totals.occupiedUnits}</b></div>
+          <div className="stat"><small>Pending requests</small><b>{totals.pendingRequests}</b></div>
         </div>
-      </div>
-      {rows.map(house => (
-        <article className="listrow sf-owner-listing" key={house.id}>
-          <div>
-            <b>{house.house_name}</b>
-            <small>{house.address} · {house.listing_status} · {house.rooms?.length || 0} room option{house.rooms?.length === 1 ? '' : 's'}</small>
-            <small className={house.latitude != null && house.longitude != null ? 'sf-location-saved' : 'sf-location-missing'}>
-              {house.latitude != null && house.longitude != null ? 'Map location saved' : 'No map location set'}
-            </small>
+        <div className="sf-quick-actions">
+          <button className="btn primary" type="button" onClick={() => setAddingListing(true)}><Plus size={16}/>Post boarding house</button>
+          <Link className="btn ghost" to="/owner/manage">Manage properties</Link>
+          <Link className="btn ghost" to="/owner/rooms">Room inventory</Link>
+          <Link className="btn ghost" to="/owner/reservations">Review requests</Link>
+          <Link className="btn ghost" to="/owner/analytics">View analytics</Link>
+        </div>
+        {!rows.length && !error && <div className="empty"><Building2 size={28}/><h3>No properties yet</h3><p>Your approved owner account can manage property listings here.</p></div>}
+      </>}
+
+      {ownerSection === 'listings' && <div className="sf-theme-listings">
+        <div className="sectionhead compact"><h2>Your Listings</h2><span className="muted">Public-facing view of how students see your properties.</span></div>
+        {rows.map(house => (
+          <article className="listrow sf-owner-listing sf-listing-readonly" key={house.id}>
+            <div>
+              <b>{house.house_name}</b>
+              <small>{house.address} · {house.listing_status} · {house.rooms?.length || 0} room option{house.rooms?.length === 1 ? '' : 's'}</small>
+              <small className={house.latitude != null && house.longitude != null ? 'sf-location-saved' : 'sf-location-missing'}>{house.latitude != null && house.longitude != null ? 'Map location saved' : 'No map location set'}</small>
+            </div>
+            <div className="sf-owner-listing-actions"><Link className="btn ghost" to={`/property/${house.id}`}>View public page</Link></div>
+          </article>
+        ))}
+        {!rows.length && !error && <div className="empty"><Building2 size={28}/><h3>No listings yet</h3><p>Post a boarding house from Manage Your Properties.</p></div>}
+      </div>}
+
+      {ownerSection === 'manage' && <div className="sf-theme-manage">
+        <div className="sectionhead compact">
+          <h2>Manage Your Properties</h2>
+          <div className="sf-owner-heading-actions">
+            <span className="muted">Edit details, rooms, facilities, map pins and visibility.</span>
+            <button className="btn primary" type="button" onClick={() => setAddingListing(true)}><Plus size={16}/>Post boarding house</button>
           </div>
-          <div className="sf-owner-listing-actions">
-            <button className="btn ghost" type="button" onClick={() => setEditingListing(house)}><PencilLine size={16}/>Edit</button>
-            <button className="btn ghost" type="button" onClick={() => setManagingRooms(house)}><BedDouble size={16}/>Rooms</button>
-            <button className="btn ghost" type="button" onClick={() => setEditingLocation(house)}><MapPin size={16}/>{house.latitude != null && house.longitude != null ? 'Update pin' : 'Set pin'}</button>
-            <Link className="btn ghost" to={`/property/${house.id}`}>View</Link>
-            <button className="btn ghost" type="button" onClick={() => deleteListing(house)} aria-label={`Delete ${house.house_name}`}><Trash2 size={16}/></button>
+        </div>
+        {rows.map(house => (
+          <article className="listrow sf-owner-listing sf-manage-row" key={house.id}>
+            <div>
+              <b>{house.house_name}</b>
+              <small>{house.address} · {house.listing_status} · {house.rooms?.length || 0} room option{house.rooms?.length === 1 ? '' : 's'}</small>
+            </div>
+            <div className="sf-owner-listing-actions">
+              <button className="btn ghost" type="button" onClick={() => setEditingListing(house)}><PencilLine size={16}/>Edit</button>
+              <button className="btn ghost" type="button" onClick={() => setManagingRooms(house)}><BedDouble size={16}/>Rooms</button>
+              <button className="btn ghost" type="button" onClick={() => setManagingFacilities(house)}><Sparkles size={16}/>Facilities</button>
+              <button className="btn ghost" type="button" onClick={() => setEditingLocation(house)}><MapPin size={16}/>{house.latitude != null && house.longitude != null ? 'Update pin' : 'Set pin'}</button>
+              <Link className="btn ghost" to={`/property/${house.id}`}>View</Link>
+              <button className="btn ghost" type="button" onClick={() => deleteListing(house)} aria-label={`Delete ${house.house_name}`}><Trash2 size={16}/></button>
+            </div>
+          </article>
+        ))}
+        {!rows.length && !error && <div className="empty"><Building2 size={28}/><h3>No properties yet</h3><p>Use “Post boarding house” to create your first listing.</p></div>}
+      </div>}
+
+      {ownerSection === 'rooms' && <div>
+        <div className="sectionhead compact"><h2>Room Management</h2><span className="muted">Availability is computed from room units and reservation records.</span></div>
+        {rows.map(house => (
+          <div key={house.id} className="sf-room-group">
+            <h3>{house.house_name}</h3>
+            {(house.rooms || []).length ? house.rooms.map(room => {
+              const a = roomAvailability(room, ownerReservations);
+              return <article className="listrow sf-owner-listing" key={room.id}>
+                <div><b>{room.room_name}</b>
+                  <small>₱{Number(room.price).toLocaleString('en-PH')} · {String(room.pricing_type).replaceAll('_', ' ')} · Capacity {room.capacity}</small>
+                  <small>{a.availableUnits} of {a.totalUnits} units available · {a.occupiedUnits} occupied{a.pendingRequests ? ` · ${a.pendingRequests} pending request(s)` : ''}</small>
+                </div>
+                <strong className={a.availableUnits > 0 ? 'sf-avail-yes' : 'sf-avail-no'}>{a.availableUnits > 0 ? 'Available' : 'Full'}</strong>
+              </article>;
+            }) : <p className="muted">No rooms yet for this property.</p>}
+            <button className="btn ghost" type="button" onClick={() => setManagingRooms(house)}><BedDouble size={16}/>Add / edit rooms</button>
           </div>
-        </article>
-      ))}
-      {!rows.length && !error && <div className="empty"><Building2 size={28}/><h3>No properties yet</h3><p>Your approved owner account can manage property listings here.</p></div>}
+        ))}
+        {!rows.length && !error && <div className="empty"><BedDouble size={28}/><h3>No properties yet</h3><p>Rooms become available after you post a property.</p></div>}
+      </div>}
     </> : <>
       <div className="statgrid">
         {Object.entries(stats).map(([key, value]) => (
@@ -787,6 +935,16 @@ export default function Workspace({ role }) {
           <FileCheck2 size={16} /> Review Owner Applications ({stats.pending_applications || 0} pending)
         </Link>
       </div>
+
+      <div className="sectionhead compact">
+        <div>
+          <h2><Users size={18} style={{ verticalAlign: 'middle' }} /> User Accounts</h2>
+          <p className="muted">Accounts read directly from profiles. Roles can only change through trusted database operations, never from this list.</p>
+        </div>
+      </div>
+      {users.length ? <table className="sf-analytics-table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Joined</th></tr></thead><tbody>
+        {users.map(u => <tr key={u.id}><td>{u.full_name}</td><td>{u.email}</td><td>{u.role}</td><td>{u.account_status}</td><td>{u.created_at ? new Date(u.created_at).toLocaleDateString('en-PH') : ''}</td></tr>)}
+      </tbody></table> : <div className="empty"><h3>No user accounts visible</h3><p>Profiles permitted by RLS will appear here.</p></div>}
 
       <div className="sectionhead compact">
         <div>
@@ -852,6 +1010,7 @@ export default function Workspace({ role }) {
     {editingLocation && <LocationPicker property={editingLocation} onClose={() => setEditingLocation(null)} onSaved={handleSaved}/>}
     {editingListing && <EditListing property={editingListing} onClose={() => setEditingListing(null)} onUpdated={handleUpdated}/>}
     {managingRooms && <ManageRooms property={managingRooms} onClose={() => setManagingRooms(null)} onRoomsChanged={handleRoomsChanged}/>}
+    {managingFacilities && <FacilitiesManager property={managingFacilities} onClose={() => setManagingFacilities(null)}/>}
     {addingListing && <AddListing onClose={() => setAddingListing(false)} onCreated={handleCreated}/>}
   </section>;
 }

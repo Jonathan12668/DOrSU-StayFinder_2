@@ -16,7 +16,10 @@ export default function Layout({ children }) {
     ] : []),
     ...(role === 'owner' ? [
       { to: '/owner', label: 'Owner workspace', icon: Building2 },
+      { to: '/owner/manage', label: 'Manage properties', icon: Building2 },
+      { to: '/owner/rooms', label: 'Rooms', icon: Building2 },
       { to: '/owner/reservations', label: 'Reservation requests', icon: CalendarDays },
+      { to: '/owner/analytics', label: 'Analytics', icon: ClipboardCheck },
     ] : []),
     ...(role === 'admin' ? [
       { to: '/admin', label: 'Admin overview', icon: ShieldCheck },

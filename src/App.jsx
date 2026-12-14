@@ -9,6 +9,7 @@ import { Favorites, Reservations } from './pages/AccountPages';
 import Account from './pages/Account';
 import OwnerApplication from './pages/OwnerApplication';
 import OwnerApplications from './pages/OwnerApplications';
+import OwnerAnalytics from './pages/OwnerAnalytics';
 
 export default function App() {
   return (
@@ -24,6 +25,7 @@ export default function App() {
         <Route path="/favorites" element={<ProtectedRoute roles={['renter']}><Favorites /></ProtectedRoute>} />
         <Route path="/my-reservations" element={<ProtectedRoute roles={['renter']}><Reservations /></ProtectedRoute>} />
         <Route path="/owner/reservations" element={<ProtectedRoute roles={['owner']}><OwnerReservations /></ProtectedRoute>} />
+        <Route path="/owner/analytics" element={<ProtectedRoute roles={['owner']}><OwnerAnalytics /></ProtectedRoute>} />
         <Route path="/admin/owner-applications" element={<ProtectedRoute roles={['admin']}><OwnerApplications /></ProtectedRoute>} />
         <Route path="/owner/*" element={<ProtectedRoute roles={['owner']}><Workspace role="owner" /></ProtectedRoute>} />
         <Route path="/admin/*" element={<ProtectedRoute roles={['admin']}><Workspace role="admin" /></ProtectedRoute>} />
