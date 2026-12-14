@@ -1,0 +1,248 @@
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Heart, CalendarDays, MapPin, ArrowUpRight, House, Clock3, CreditCard } from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import { useAuth } from '../contexts/AuthContext';
+import Notice from '../components/Notice';
+
+export function Favorites() {
+  const { user } = useAuth();
+  const [rows, setRows] = useState([]);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let live = true;
+
+    async function load() {
+      if (!user || !supabase) {
+        setLoading(false);
+        return;
+      }
+
+      const { data, error: loadError } = await supabase
+        .from('favorites')
+        .select('house:boarding_houses(id,house_name,address,barangay,cover_image,description,rooms(price))')
+        .eq('renter_id', user.id);
+
+      if (!live) return;
+      if (loadError) setError(loadError.message);
+      setRows(data || []);
+      setLoading(false);
+    }
+
+    load();
+    return () => {
+      live = false;
+    };
+  }, [user]);
+
+  return (
+    <section className="section account-page">
+      <div className="sectionhead">
+        <div>
+          <span className="eyebrow">YOUR SHORTLIST</span>
+          <h1>Saved places</h1>
+          <p className="muted">The boarding houses you want to keep an eye on.</p>
+        </div>
+        <span className="resultcount">{rows.length} saved</span>
+      </div>
+      {error && <Notice type="error">{error}</Notice>}
+      {loading ? (
+        <div className="state">Loading saved places…</div>
+      ) : rows.length ? (
+        <div className="saved-grid">
+          {rows.filter((item) => item.house).map((item) => {
+            const house = item.house;
+            const prices = (house.rooms || []).map((room) => Number(room.price)).filter(Boolean);
+            const low = prices.length ? Math.min(...prices) : 0;
+
+            return (
+              <article className="saved-card" key={house.id}>
+                <div className="saved-photo">
+                  {house.cover_image ? <img src={house.cover_image} alt={house.house_name} /> : <House size={36} />}
+                </div>
+                <div className="saved-content">
+                  <span className="propertylocation">
+                    <MapPin size={14} />
+                    {house.barangay || house.address}
+                  </span>
+                  <h3>{house.house_name}</h3>
+                  <p>{house.description || 'Student accommodation near DOrSU.'}</p>
+                  <div className="saved-bottom">
+                    <strong>{low ? `₱${low.toLocaleString('en-PH')} / month` : 'View room rates'}</strong>
+                    <Link to={`/property/${house.id}`} className="btn card-cta">
+                      View property <ArrowUpRight size={15} />
+                    </Link>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="empty">
+          <div className="emptyicon"><Heart size={26} /></div>
+          <h3>No saved places yet</h3>
+          <p>Save properties you like and compare them later.</p>
+          <Link className="btn primary" to="/">Explore properties</Link>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function Reservations() {
+  const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [rows, setRows] = useState([]);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [payingId, setPayingId] = useState('');
+
+  useEffect(() => {
+    let live = true;
+
+    async function load() {
+      if (!user || !supabase) {
+        setLoading(false);
+        return;
+      }
+
+      const { data, error: loadError } = await supabase
+        .from('reservations')
+        .select('*,room:rooms(room_name,boarding_house:boarding_houses(house_name,address,cover_image))')
+        .eq('renter_id', user.id)
+        .order('created_at', { ascending: false });
+
+      if (!live) return;
+      if (loadError) setError(loadError.message);
+      setRows(data || []);
+      setLoading(false);
+    }
+
+    load();
+    return () => {
+      live = false;
+    };
+  }, [user]);
+
+  useEffect(() => {
+    const payment = searchParams.get('payment');
+    if (payment === 'success') {
+      setNotice('Payment submitted successfully. Webhook confirmation may take a few moments.');
+      setSearchParams({}, { replace: true });
+    } else if (payment === 'cancelled') {
+      setNotice('Checkout was cancelled. You can try payment again before the deadline.');
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
+  async function pay(reservation) {
+    if (!supabase) return;
+
+    setPayingId(reservation.id);
+    setError('');
+    setNotice('');
+
+    const { data, error: functionError } = await supabase.functions.invoke(
+      'create-paymongo-checkout',
+      { body: { reservation_id: reservation.id } },
+    );
+
+    setPayingId('');
+
+    if (functionError) {
+      setError(functionError.message || 'Unable to start PayMongo checkout.');
+      return;
+    }
+    if (!data?.checkout_url) {
+      setError('PayMongo did not return a checkout URL.');
+      return;
+    }
+
+    window.location.assign(data.checkout_url);
+  }
+
+  function paymentAmount(reservation) {
+    const amount = reservation.deposit_amount != null
+      ? Number(reservation.deposit_amount)
+      : Number(reservation.price_per_unit || 0) * Number(reservation.requested_quantity || 1);
+    return amount > 0 ? `₱${amount.toLocaleString('en-PH')}` : 'Amount pending';
+  }
+
+  return (
+    <section className="section account-page">
+      <div className="sectionhead">
+        <div>
+          <span className="eyebrow">YOUR STAYFINDER ACTIVITY</span>
+          <h1>My reservations</h1>
+          <p className="muted">Keep track of your reservation requests and payment progress.</p>
+        </div>
+        <span className="resultcount">{rows.length} requests</span>
+      </div>
+
+      {notice && <Notice type="success">{notice}</Notice>}
+      {error && <Notice type="error">{error}</Notice>}
+
+      {loading ? (
+        <div className="state">Loading reservations…</div>
+      ) : rows.length ? (
+        <div className="reservation-list">
+          {rows.map((reservation) => (
+            <article className="reservation-card" key={reservation.id}>
+              <div className="reservation-thumb">
+                {reservation.room?.boarding_house?.cover_image
+                  ? <img src={reservation.room.boarding_house.cover_image} alt="" />
+                  : <House size={28} />}
+              </div>
+              <div className="reservation-main">
+                <h3>{reservation.room?.boarding_house?.house_name || reservation.house_name_snapshot || 'Property reservation'}</h3>
+                <p>{reservation.room?.room_name || reservation.room_name_snapshot || 'Room option'} · Move-in {reservation.move_in_date || 'Not set'}</p>
+                <small>
+                  <Clock3 size={11} /> Requested {reservation.created_at ? new Date(reservation.created_at).toLocaleDateString('en-PH') : ''}
+                </small>
+                {reservation.status === 'awaiting_payment' && (
+                  <span className="payment-deadline">
+                    Payment deadline: {reservation.payment_deadline
+                      ? new Date(reservation.payment_deadline).toLocaleString('en-PH')
+                      : 'Not set'}
+                  </span>
+                )}
+              </div>
+              <div className="reservation-actions">
+                <div className="reservation-status">
+                  <span className={`status-pill status-${String(reservation.status || 'pending').toLowerCase()}`}>
+                    {String(reservation.status || 'pending').replaceAll('_', ' ')}
+                  </span>
+                  <span className={`status-pill payment-${String(reservation.payment_status || 'pending').toLowerCase()}`}>
+                    {String(reservation.payment_status || 'pending').replaceAll('_', ' ')}
+                  </span>
+                </div>
+                {reservation.status === 'awaiting_payment' && (
+                  <button
+                    type="button"
+                    className="btn paymongo-button"
+                    onClick={() => pay(reservation)}
+                    disabled={payingId === reservation.id}
+                  >
+                    <CreditCard size={16} />
+                    {payingId === reservation.id ? 'Opening checkout…' : `Pay ${paymentAmount(reservation)} via GCash or Maya`}
+                  </button>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <div className="empty">
+          <div className="emptyicon"><CalendarDays size={26} /></div>
+          <h3>No reservations yet</h3>
+          <p>When you request a place, your reservation status will appear here.</p>
+          <Link className="btn primary" to="/">Find a property</Link>
+        </div>
+      )}
+    </section>
+  );
+}
