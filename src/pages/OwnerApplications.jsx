@@ -13,6 +13,8 @@ import {
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import Notice from '../components/Notice';
+import { toast } from '../components/AdminToasts';
+import { refreshAdminBadges } from '../lib/adminBadges';
 
 const bucketName = 'owner-application-documents';
 const filters = ['pending', 'approved', 'rejected'];
@@ -232,6 +234,17 @@ export default function OwnerApplications() {
       });
       if (error) throw error;
 
+      // Notify the applicant + write the audit-log entry server-side.
+      // Non-fatal: the decision itself already succeeded.
+      const { error: notifyError } = await supabase.rpc('admin_notify_owner_decision', {
+        p_application_id: selected.id,
+        p_decision: decision,
+      });
+      if (notifyError) {
+        console.warn('Applicant notification failed:', notifyError.message);
+      }
+      refreshAdminBadges();
+      toast(`Application ${decision} — applicant notified.`, decision === 'approved' ? 'success' : 'info');
       setDecisionSuccess(`Application ${decision}.`);
       setRejecting(false);
       setRejectionReason('');

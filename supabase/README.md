@@ -18,6 +18,7 @@ Apply only the files whose objects are not already in your project, in this orde
 8. `favorites_privileges_migration.sql` — fixes `permission denied for table favorites` (42501): issues the missing table GRANTs that RLS policies alone don't provide. Safe to run even if only Favorites is broken.
 9. `review_eligibility_migration.sql` — drops the old completed-only review policy; only renters with a confirmed/completed reservation at that boarding house may rate it (one rating per renter per house).
 10. `profile_preferences_migration.sql` — adds `profiles.preferences` jsonb + column UPDATE grant so dashboard preference toggles persist. Run AFTER `policies.sql`.
+11. `admin_dashboard_migration.sql` — SECURITY DEFINER RPCs `admin_set_user_status`, `admin_set_user_role`, `admin_manage_listing`, `admin_notify_owner_decision` (all re-check `is_admin()`, refuse self-suspension/self-role-change, and write `admin_logs`) plus the admins-only write policy on `amenities`. Required for the Admin Dashboard user/listing actions and CSV-independent audit trail.
 
 Authentication: keep **Confirm email disabled** so registration creates a renter account immediately. Never let the frontend set `role`; owner grants happen only inside `review_owner_application`.
 

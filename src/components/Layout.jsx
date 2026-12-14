@@ -1,4 +1,4 @@
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { Compass, Heart, CalendarDays, Building2, ShieldCheck, LogOut, Menu, X, CircleUserRound, ClipboardCheck } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -92,7 +92,7 @@ export default function Layout({ children }) {
           )}
         </div>
       </header>
-      <main id="main-content">{children}</main>
+      <main id="main-content">{children ?? <Outlet />}</main>
       <footer>
         <span>© {new Date().getFullYear()} DOrSU StayFinder</span>
         <nav className="footer-links" aria-label="Footer">
