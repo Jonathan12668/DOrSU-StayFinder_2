@@ -1,0 +1,41 @@
+# Publishing DOrSU StayFinder (Vercel + Supabase)
+
+The app is production-ready: `npm run build` passes, SPA rewrites and security
+headers are in `vercel.json`, `.env` is gitignored, and no service-role key or
+secret exists in frontend code.
+
+## 1. Push the code to GitHub
+From this folder:
+```
+git push -u origin main
+```
+(If no GitHub repo exists yet, create an empty repo on github.com, add it as
+`origin`, then push. Never commit `.env`.)
+
+## 2. Import into Vercel
+1. vercel.com → **Add New → Project** → import the repo.
+2. Framework preset: **Vite** (auto-detected). Build command `npm run build`,
+   output directory `dist` — leave both as default.
+3. Add environment variables (Settings → Environment Variables, Production):
+   - `VITE_SUPABASE_URL` = your Supabase project URL
+   - `VITE_SUPABASE_ANON_KEY` = the publishable/anon key
+4. **Deploy.**
+
+## 3. Supabase side (one-time)
+1. Run any not-yet-applied files from `supabase/` in the SQL Editor, in the
+   order listed in `supabase/README.md`.
+2. Authentication → URL Configuration: add your production URL to
+   **Redirect URLs**, e.g. `https://your-app.vercel.app/**`
+   (keep `http://localhost:5173/**` for local dev).
+3. Authentication → Sign In settings: **Confirm email = disabled** so
+   registration activates a renter account immediately (per project spec).
+4. First admin: in Table Editor → `profiles`, set your user's `role` to
+   `admin`. Owners only become owners via admin-approved applications.
+
+## 4. Verify after deploy
+- Open the production URL: homepage loads, search/filter area responds.
+- Register a test renter, submit a reservation, cancel it from
+  *My reservations*.
+- Deep links like `/login` and `/property/<id>` load on refresh (SPA rewrite).
+- If data is missing, check Vercel env vars match your Supabase project and
+  the redirect URL above is saved.
