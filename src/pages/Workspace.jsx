@@ -1,0 +1,981 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  MapPin,
+  Search,
+  Crosshair,
+  Save,
+  X,
+  Building2,
+  Plus,
+  PencilLine,
+  Trash2,
+  BedDouble,
+  Check,
+  FileCheck2,
+  ShieldAlert,
+} from 'lucide-react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { supabase } from '../lib/supabase';
+import { useAuth } from '../contexts/AuthContext';
+import Notice from '../components/Notice';
+
+const MATI_CENTER = [6.9547, 126.2166];
+
+function LocationPicker({ property, onClose, onSaved }) {
+  const mapNode = useRef(null);
+  const mapRef = useRef(null);
+  const markerRef = useRef(null);
+  const [point, setPoint] = useState(
+    property.latitude != null && property.longitude != null
+      ? [Number(property.latitude), Number(property.longitude)] : null
+  );
+  const [query, setQuery] = useState(property.address || property.barangay || 'Mati, Davao Oriental');
+  const [searching, setSearching] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    if (!mapNode.current || mapRef.current) return;
+    const map = L.map(mapNode.current, { center: point || MATI_CENTER, zoom: point ? 16 : 14 });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap contributors', maxZoom: 19
+    }).addTo(map);
+    map.on('click', event => setPoint([event.latlng.lat, event.latlng.lng]));
+    mapRef.current = map;
+    setTimeout(() => map.invalidateSize(), 120);
+    return () => { map.remove(); mapRef.current = null; markerRef.current = null; };
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (markerRef.current) markerRef.current.remove();
+    if (point) {
+      markerRef.current = L.marker(point).addTo(map).bindPopup('Selected property location');
+      map.setView(point, Math.max(map.getZoom(), 15));
+    }
+  }, [point]);
+
+  async function searchPlace(event) {
+    event.preventDefault();
+    if (!query.trim()) return;
+    setSearching(true); setMessage('');
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(query + ', Mati, Davao Oriental, Philippines')}`;
+      const response = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!response.ok) throw new Error('Location search is temporarily unavailable.');
+      const results = await response.json();
+      if (!results.length) throw new Error('No matching place found. Move the map and select the exact location instead.');
+      setPoint([Number(results[0].lat), Number(results[0].lon)]);
+    } catch (error) { setMessage(error.message); }
+    finally { setSearching(false); }
+  }
+
+  function useCurrentLocation() {
+    if (!navigator.geolocation) { setMessage('Your browser does not support location access.'); return; }
+    navigator.geolocation.getCurrentPosition(
+      result => setPoint([result.coords.latitude, result.coords.longitude]),
+      () => setMessage('Location access was denied or unavailable.'),
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  }
+
+  async function saveLocation() {
+    if (!point) { setMessage('Select a point on the map first.'); return; }
+    setSaving(true); setMessage('');
+    try {
+      const { data, error } = await supabase.from('boarding_houses')
+        .update({ latitude: point[0], longitude: point[1] })
+        .eq('id', property.id).select('id,latitude,longitude').maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('The location was not saved. Check that you own this listing and try again.');
+      onSaved(property.id, point);
+      onClose();
+    } catch (error) { setMessage(error.message || 'Unable to save this location.'); }
+    finally { setSaving(false); }
+  }
+
+  return <div className="sf-location-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+    <section className="sf-location-dialog" role="dialog" aria-modal="true" aria-labelledby="sf-location-title">
+      <header><div><span className="eyebrow">PROPERTY LOCATION</span><h2 id="sf-location-title">Set map location</h2><p>{property.house_name}</p></div><button className="iconbtn" onClick={onClose} aria-label="Close"><X /></button></header>
+      <form className="sf-location-search" onSubmit={searchPlace}><Search size={18}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search a street, landmark, or barangay"/><button className="btn ghost" disabled={searching}>{searching ? 'Searching…' : 'Find'}</button></form>
+      <div className="sf-location-map" ref={mapNode} />
+      <div className="sf-location-actions"><button className="btn ghost" type="button" onClick={useCurrentLocation}><Crosshair size={16}/> Use my location</button><span>{point ? `${point[0].toFixed(6)}, ${point[1].toFixed(6)}` : 'Click the map to place a pin'}</span><button className="btn primary" type="button" onClick={saveLocation} disabled={!point || saving}><Save size={16}/>{saving ? 'Saving…' : 'Save location'}</button></div>
+      {message && <p className="sf-location-message" role="alert">{message}</p>}
+      <small className="sf-location-hint">Click the map to place or adjust the pin. Choose the actual property entrance or building location.</small>
+    </section>
+  </div>;
+}
+
+function AddListing({ onClose, onCreated }) {
+  const { user } = useAuth();
+  const [form, setForm] = useState({
+    houseName: '',
+    description: '',
+    address: '',
+    barangay: '',
+    contactNumber: '',
+    genderPolicy: 'coed',
+    roomName: '',
+    pricingType: 'per_room',
+    price: '',
+    capacity: 1,
+    totalUnits: 1
+  });
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+
+  function updateForm(event) {
+    const { name, value } = event.target;
+    setForm(current => ({ ...current, [name]: value }));
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    if (!user || !supabase) return;
+    if (form.roomName.trim() && !form.price) {
+      setMessage('Enter a price when adding an initial room option.');
+      return;
+    }
+    setSaving(true);
+    setMessage('');
+
+    try {
+      const { data: house, error: houseError } = await supabase
+        .from('boarding_houses')
+        .insert({
+          owner_id: user.id,
+          house_name: form.houseName.trim(),
+          description: form.description.trim() || null,
+          address: form.address.trim(),
+          barangay: form.barangay.trim() || null,
+          contact_number: form.contactNumber.trim() || null,
+          gender_policy: form.genderPolicy,
+          listing_status: 'active'
+        })
+        .select('*,rooms(*)')
+        .single();
+
+      if (houseError) throw houseError;
+
+      let createdRooms = [];
+      if (form.roomName.trim() && form.price) {
+        const { data: roomData, error: roomError } = await supabase
+          .from('rooms')
+          .insert({
+            house_id: house.id,
+            room_name: form.roomName.trim(),
+            pricing_type: form.pricingType,
+            price: Number(form.price),
+            capacity: Number(form.capacity),
+            total_units: Number(form.totalUnits)
+          })
+          .select('*')
+          .single();
+        if (roomError) throw roomError;
+        if (roomData) createdRooms = [roomData];
+      }
+
+      onCreated({ ...house, rooms: createdRooms });
+      onClose();
+    } catch (error) {
+      setMessage(error.message || 'Unable to create this boarding house.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <div className="sf-location-backdrop" role="presentation" onMouseDown={event => {
+    if (event.target === event.currentTarget) onClose();
+  }}>
+    <section className="sf-owner-dialog" role="dialog" aria-modal="true" aria-labelledby="sf-add-listing-title">
+      <header>
+        <div>
+          <span className="eyebrow">NEW BOARDING HOUSE</span>
+          <h2 id="sf-add-listing-title">Post a property</h2>
+        </div>
+        <button className="iconbtn" type="button" onClick={onClose} aria-label="Close"><X /></button>
+      </header>
+      <form className="sf-owner-form" onSubmit={submit}>
+        <div className="sf-owner-form-grid">
+          <label>
+            Boarding house name
+            <input name="houseName" value={form.houseName} onChange={updateForm} minLength={2} maxLength={160} required />
+          </label>
+          <label>
+            Property contact number
+            <input name="contactNumber" value={form.contactNumber} onChange={updateForm} maxLength={30} />
+          </label>
+          <label className="sf-owner-field-full">
+            Complete address
+            <input name="address" value={form.address} onChange={updateForm} minLength={5} required />
+          </label>
+          <label>
+            Barangay
+            <input name="barangay" value={form.barangay} onChange={updateForm} />
+          </label>
+          <label>
+            Gender policy
+            <select name="genderPolicy" value={form.genderPolicy} onChange={updateForm}>
+              <option value="coed">Co-ed</option>
+              <option value="male_only">Male only</option>
+              <option value="female_only">Female only</option>
+            </select>
+          </label>
+          <label className="sf-owner-field-full">
+            Description
+            <textarea name="description" value={form.description} onChange={updateForm} rows={4} maxLength={5000} />
+          </label>
+        </div>
+
+        <div className="sf-owner-room-heading">
+          <b>Initial room option</b>
+          <small>Optional — you can add or manage rooms later.</small>
+        </div>
+        <div className="sf-owner-form-grid">
+          <label>
+            Room name
+            <input name="roomName" value={form.roomName} onChange={updateForm} placeholder="e.g. Standard Room" />
+          </label>
+          <label>
+            Pricing type
+            <select name="pricingType" value={form.pricingType} onChange={updateForm}>
+              <option value="per_room">Per room</option>
+              <option value="per_head">Per head</option>
+              <option value="bed_spacer">Bed spacer</option>
+            </select>
+          </label>
+          <label>
+            Price
+            <input name="price" type="number" value={form.price} onChange={updateForm} min="1" step="0.01" />
+          </label>
+          <label>
+            Capacity
+            <input name="capacity" type="number" value={form.capacity} onChange={updateForm} min="1" />
+          </label>
+          <label>
+            Total units
+            <input name="totalUnits" type="number" value={form.totalUnits} onChange={updateForm} min="1" />
+          </label>
+        </div>
+
+        {message && <p className="sf-location-message" role="alert">{message}</p>}
+        <div className="sf-owner-dialog-actions">
+          <button className="btn ghost" type="button" onClick={onClose} disabled={saving}>Cancel</button>
+          <button className="btn primary" type="submit" disabled={saving}><Plus size={16}/>{saving ? 'Posting…' : 'Post boarding house'}</button>
+        </div>
+      </form>
+    </section>
+  </div>;
+}
+
+function EditListing({ property, onClose, onUpdated }) {
+  const [form, setForm] = useState({
+    houseName: property.house_name || '',
+    description: property.description || '',
+    address: property.address || '',
+    barangay: property.barangay || '',
+    contactNumber: property.contact_number || '',
+    genderPolicy: property.gender_policy || 'coed',
+    listingStatus: property.listing_status === 'hidden' ? 'hidden' : 'active',
+  });
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+
+  function updateForm(event) {
+    const { name, value } = event.target;
+    setForm(current => ({ ...current, [name]: value }));
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    if (!supabase) return;
+    setSaving(true);
+    setMessage('');
+
+    try {
+      const payload = {
+        house_name: form.houseName.trim(),
+        description: form.description.trim() || null,
+        address: form.address.trim(),
+        barangay: form.barangay.trim() || null,
+        contact_number: form.contactNumber.trim() || null,
+        gender_policy: form.genderPolicy,
+      };
+      if (['active', 'hidden'].includes(property.listing_status)) {
+        payload.listing_status = form.listingStatus;
+      }
+
+      const { data, error } = await supabase
+        .from('boarding_houses')
+        .update(payload)
+        .eq('id', property.id)
+        .select('*')
+        .single();
+
+      if (error) throw error;
+      onUpdated(data);
+      onClose();
+    } catch (error) {
+      setMessage(error.message || 'Unable to update this property.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <div className="sf-location-backdrop" role="presentation" onMouseDown={event => {
+    if (event.target === event.currentTarget) onClose();
+  }}>
+    <section className="sf-owner-dialog" role="dialog" aria-modal="true" aria-labelledby="sf-edit-listing-title">
+      <header>
+        <div>
+          <span className="eyebrow">UPDATE PROPERTY</span>
+          <h2 id="sf-edit-listing-title">Edit {property.house_name}</h2>
+        </div>
+        <button className="iconbtn" type="button" onClick={onClose} aria-label="Close"><X /></button>
+      </header>
+      <form className="sf-owner-form" onSubmit={submit}>
+        <div className="sf-owner-form-grid">
+          <label>
+            Boarding house name
+            <input name="houseName" value={form.houseName} onChange={updateForm} minLength={2} maxLength={160} required />
+          </label>
+          <label>
+            Property contact number
+            <input name="contactNumber" value={form.contactNumber} onChange={updateForm} maxLength={30} />
+          </label>
+          <label className="sf-owner-field-full">
+            Complete address
+            <input name="address" value={form.address} onChange={updateForm} minLength={5} required />
+          </label>
+          <label>
+            Barangay
+            <input name="barangay" value={form.barangay} onChange={updateForm} />
+          </label>
+          <label>
+            Gender policy
+            <select name="genderPolicy" value={form.genderPolicy} onChange={updateForm}>
+              <option value="coed">Co-ed</option>
+              <option value="male_only">Male only</option>
+              <option value="female_only">Female only</option>
+            </select>
+          </label>
+          {['active', 'hidden'].includes(property.listing_status) && (
+            <label>
+              Visibility status
+              <select name="listingStatus" value={form.listingStatus} onChange={updateForm}>
+                <option value="active">Active (Visible to students)</option>
+                <option value="hidden">Hidden (Draft / Unlisted)</option>
+              </select>
+            </label>
+          )}
+          <label className="sf-owner-field-full">
+            Description
+            <textarea name="description" value={form.description} onChange={updateForm} rows={4} maxLength={5000} />
+          </label>
+        </div>
+
+        {message && <p className="sf-location-message" role="alert">{message}</p>}
+        <div className="sf-owner-dialog-actions">
+          <button className="btn ghost" type="button" onClick={onClose} disabled={saving}>Cancel</button>
+          <button className="btn primary" type="submit" disabled={saving}><Save size={16}/>{saving ? 'Saving…' : 'Save changes'}</button>
+        </div>
+      </form>
+    </section>
+  </div>;
+}
+
+function ManageRooms({ property, onClose, onRoomsChanged }) {
+  const [rooms, setRooms] = useState(property.rooms || []);
+  const [editingRoomId, setEditingRoomId] = useState('');
+  const [form, setForm] = useState({
+    roomName: '',
+    pricingType: 'per_room',
+    price: '',
+    capacity: 1,
+    totalUnits: 1,
+    externalOccupiedUnits: 0,
+  });
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+
+  function resetForm() {
+    setEditingRoomId('');
+    setForm({
+      roomName: '',
+      pricingType: 'per_room',
+      price: '',
+      capacity: 1,
+      totalUnits: 1,
+      externalOccupiedUnits: 0,
+    });
+  }
+
+  function startEdit(room) {
+    setEditingRoomId(room.id);
+    setMessage('');
+    setForm({
+      roomName: room.room_name,
+      pricingType: room.pricing_type,
+      price: String(room.price),
+      capacity: room.capacity,
+      totalUnits: room.total_units,
+      externalOccupiedUnits: room.external_occupied_units || 0,
+    });
+  }
+
+  async function saveRoom(event) {
+    event.preventDefault();
+    if (!supabase) return;
+    setBusy(true);
+    setMessage('');
+
+    try {
+      const payload = {
+        house_id: property.id,
+        room_name: form.roomName.trim(),
+        pricing_type: form.pricingType,
+        price: Number(form.price),
+        capacity: Number(form.capacity),
+        total_units: Number(form.totalUnits),
+        external_occupied_units: Number(form.externalOccupiedUnits),
+      };
+
+      if (editingRoomId) {
+        const { data, error } = await supabase
+          .from('rooms')
+          .update(payload)
+          .eq('id', editingRoomId)
+          .select('*')
+          .single();
+        if (error) throw error;
+        const nextRooms = rooms.map(r => (r.id === editingRoomId ? data : r));
+        setRooms(nextRooms);
+        onRoomsChanged(property.id, nextRooms);
+      } else {
+        const { data, error } = await supabase
+          .from('rooms')
+          .insert(payload)
+          .select('*')
+          .single();
+        if (error) throw error;
+        const nextRooms = [...rooms, data];
+        setRooms(nextRooms);
+        onRoomsChanged(property.id, nextRooms);
+      }
+      resetForm();
+    } catch (error) {
+      setMessage(error.message || 'Unable to save room option.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteRoom(room) {
+    if (!window.confirm(`Delete room option "${room.room_name}"?`)) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      const { error } = await supabase.from('rooms').delete().eq('id', room.id);
+      if (error) throw error;
+      const nextRooms = rooms.filter(r => r.id !== room.id);
+      setRooms(nextRooms);
+      onRoomsChanged(property.id, nextRooms);
+      if (editingRoomId === room.id) resetForm();
+    } catch (error) {
+      setMessage(error.message || 'Unable to delete room option.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <div className="sf-location-backdrop" role="presentation" onMouseDown={event => {
+    if (event.target === event.currentTarget) onClose();
+  }}>
+    <section className="sf-owner-dialog" role="dialog" aria-modal="true" aria-labelledby="sf-manage-rooms-title">
+      <header>
+        <div>
+          <span className="eyebrow">ROOM INVENTORY</span>
+          <h2 id="sf-manage-rooms-title">Manage rooms · {property.house_name}</h2>
+        </div>
+        <button className="iconbtn" type="button" onClick={onClose} aria-label="Close"><X /></button>
+      </header>
+
+      <div className="sf-owner-form">
+        {message && <p className="sf-location-message" role="alert">{message}</p>}
+
+        {rooms.length > 0 ? (
+          <div className="roomlist">
+            {rooms.map(room => (
+              <div className="roomrow" key={room.id}>
+                <div>
+                  <b>{room.room_name}</b>
+                  <small>
+                    ₱{Number(room.price).toLocaleString('en-PH')} · {room.pricing_type.replaceAll('_', ' ')} · Capacity {room.capacity} · {room.total_units} total units ({room.external_occupied_units || 0} occupied)
+                  </small>
+                </div>
+                <div className="sf-owner-listing-actions">
+                  <button type="button" className="btn ghost" disabled={busy} onClick={() => startEdit(room)}>
+                    <PencilLine size={15} /> Edit
+                  </button>
+                  <button type="button" className="btn ghost" disabled={busy} onClick={() => deleteRoom(room)}>
+                    <Trash2 size={15} /> Delete
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="muted">No room options configured yet. Add one below so students can request reservations.</p>
+        )}
+
+        <form onSubmit={saveRoom} className="sf-owner-form" style={{ padding: 0 }}>
+          <div className="sf-owner-room-heading">
+            <b>{editingRoomId ? 'Edit room option' : 'Add new room option'}</b>
+          </div>
+          <div className="sf-owner-form-grid">
+            <label>
+              Room name
+              <input
+                value={form.roomName}
+                onChange={e => setForm(c => ({ ...c, roomName: e.target.value }))}
+                placeholder="e.g. Solo Fan Room"
+                required
+              />
+            </label>
+            <label>
+              Pricing type
+              <select
+                value={form.pricingType}
+                onChange={e => setForm(c => ({ ...c, pricingType: e.target.value }))}
+              >
+                <option value="per_room">Per room</option>
+                <option value="per_head">Per head</option>
+                <option value="bed_spacer">Bed spacer</option>
+              </select>
+            </label>
+            <label>
+              Price (₱)
+              <input
+                type="number"
+                min="1"
+                step="0.01"
+                value={form.price}
+                onChange={e => setForm(c => ({ ...c, price: e.target.value }))}
+                required
+              />
+            </label>
+            <label>
+              Capacity (persons)
+              <input
+                type="number"
+                min="1"
+                value={form.capacity}
+                onChange={e => setForm(c => ({ ...c, capacity: e.target.value }))}
+                required
+              />
+            </label>
+            <label>
+              Total units
+              <input
+                type="number"
+                min="1"
+                value={form.totalUnits}
+                onChange={e => setForm(c => ({ ...c, totalUnits: e.target.value }))}
+                required
+              />
+            </label>
+            <label>
+              Externally occupied units
+              <input
+                type="number"
+                min="0"
+                max={form.totalUnits}
+                value={form.externalOccupiedUnits}
+                onChange={e => setForm(c => ({ ...c, externalOccupiedUnits: e.target.value }))}
+                required
+              />
+            </label>
+          </div>
+          <div className="sf-owner-dialog-actions">
+            {editingRoomId && (
+              <button type="button" className="btn ghost" disabled={busy} onClick={resetForm}>
+                Cancel edit
+              </button>
+            )}
+            <button type="submit" className="btn primary" disabled={busy}>
+              <Plus size={16} /> {busy ? 'Saving…' : editingRoomId ? 'Update room' : 'Add room'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </div>;
+}
+
+export default function Workspace({ role }) {
+  const { user, profile } = useAuth();
+  const [rows, setRows] = useState([]);
+  const [stats, setStats] = useState({});
+  const [reports, setReports] = useState([]);
+  const [allHouses, setAllHouses] = useState([]);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [editingLocation, setEditingLocation] = useState(null);
+  const [editingListing, setEditingListing] = useState(null);
+  const [managingRooms, setManagingRooms] = useState(null);
+  const [addingListing, setAddingListing] = useState(false);
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    if (!supabase || !user) return;
+    let live = true;
+    async function load() {
+      setError('');
+      if (role === 'owner') {
+        const { data, error } = await supabase
+          .from('boarding_houses')
+          .select('*,rooms(*)')
+          .eq('owner_id', user.id)
+          .order('created_at', { ascending: false });
+        if (!live) return;
+        if (error) setError(error.message);
+        setRows(data || []);
+        setStats({ properties: data?.length || 0 });
+      } else if (role === 'admin') {
+        const names = ['profiles', 'boarding_houses', 'reservations', 'reports'];
+        const [
+          countResults,
+          pendingAppsResult,
+          reportsResult,
+          housesResult,
+        ] = await Promise.all([
+          Promise.all(names.map(table => supabase.from(table).select('*', { count: 'exact', head: true }))),
+          supabase.from('owner_applications').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
+          supabase.from('reports').select('*').order('created_at', { ascending: false }).limit(25),
+          supabase.from('boarding_houses').select('id,house_name,barangay,listing_status,created_at').order('created_at', { ascending: false }).limit(25),
+        ]);
+        if (!live) return;
+        const baseStats = Object.fromEntries(names.map((name, index) => [name, countResults[index].count || 0]));
+        setStats({
+          pending_applications: pendingAppsResult.count || 0,
+          ...baseStats,
+        });
+        if (reportsResult.error) setError(reportsResult.error.message);
+        else setReports(reportsResult.data || []);
+        if (housesResult.error) setError(housesResult.error.message);
+        else setAllHouses(housesResult.data || []);
+      }
+    }
+    load();
+    return () => { live = false; };
+  }, [role, user, reload]);
+
+  function handleSaved(id, point) {
+    setRows(current => current.map(row => row.id === id ? { ...row, latitude: point[0], longitude: point[1] } : row));
+  }
+
+  function handleCreated(house) {
+    setRows(current => [house, ...current]);
+    setStats(current => ({ ...current, properties: (current.properties || 0) + 1 }));
+    setNotice('Boarding house published.');
+  }
+
+  function handleUpdated(updatedHouse) {
+    setRows(current => current.map(row => row.id === updatedHouse.id ? { ...row, ...updatedHouse } : row));
+    setNotice('Boarding house details updated.');
+  }
+
+  function handleRoomsChanged(houseId, nextRooms) {
+    setRows(current => current.map(row => row.id === houseId ? { ...row, rooms: nextRooms } : row));
+  }
+
+  async function deleteListing(house) {
+    if (!window.confirm(`Delete "${house.house_name}"? This will remove the listing and its room options.`)) return;
+    setError('');
+    setNotice('');
+    const { error } = await supabase.from('boarding_houses').delete().eq('id', house.id);
+    if (error) {
+      setError(error.message);
+      return;
+    }
+    setRows(current => current.filter(row => row.id !== house.id));
+    setStats(current => ({ ...current, properties: Math.max(0, (current.properties || 1) - 1) }));
+    setNotice(`"${house.house_name}" was deleted.`);
+  }
+
+  async function updateReportStatus(reportId, reportStatus) {
+    setError('');
+    setNotice('');
+    const { error } = await supabase
+      .from('reports')
+      .update({ report_status: reportStatus })
+      .eq('id', reportId);
+    if (error) {
+      setError(error.message);
+      return;
+    }
+    setReports(current => current.map(r => (r.id === reportId ? { ...r, report_status: reportStatus } : r)));
+    setNotice(`Report marked as ${reportStatus}.`);
+  }
+
+  async function updateHouseStatus(houseId, listingStatus) {
+    setError('');
+    setNotice('');
+    const { error } = await supabase
+      .from('boarding_houses')
+      .update({ listing_status: listingStatus })
+      .eq('id', houseId);
+    if (error) {
+      setError(error.message);
+      return;
+    }
+    setAllHouses(current => current.map(h => (h.id === houseId ? { ...h, listing_status: listingStatus } : h)));
+    setNotice(`Listing status updated to ${listingStatus}.`);
+  }
+
+  return <section className="section">
+    <div className="sectionhead"><div><span className="eyebrow">{role === 'owner' ? 'OWNER WORKSPACE' : 'PLATFORM ADMINISTRATION'}</span><h1>{role === 'owner' ? 'Manage your properties' : 'StayFinder overview'}</h1><p className="muted">Welcome, {profile?.full_name || 'user'}.</p></div></div>
+    {error && <Notice type="error">{error}</Notice>}
+    {notice && <Notice type="success">{notice}</Notice>}
+    {role === 'owner' ? <>
+      <div className="statgrid"><div className="stat"><small>Your properties</small><b>{stats.properties || 0}</b></div><div className="stat"><small>Published listings</small><b>{rows.filter(row => row.listing_status === 'active').length}</b></div><div className="stat"><small>Needs attention</small><b>{rows.filter(row => row.listing_status !== 'active').length}</b></div></div>
+      <div className="sectionhead compact">
+        <h2>Your listings</h2>
+        <div className="sf-owner-heading-actions">
+          <span className="muted">Manage property details, room options, and map pins.</span>
+          <button className="btn primary" type="button" onClick={() => setAddingListing(true)}><Plus size={16}/>Post boarding house</button>
+        </div>
+      </div>
+      {rows.map(house => (
+        <article className="listrow sf-owner-listing" key={house.id}>
+          <div>
+            <b>{house.house_name}</b>
+            <small>{house.address} · {house.listing_status} · {house.rooms?.length || 0} room option{house.rooms?.length === 1 ? '' : 's'}</small>
+            <small className={house.latitude != null && house.longitude != null ? 'sf-location-saved' : 'sf-location-missing'}>
+              {house.latitude != null && house.longitude != null ? 'Map location saved' : 'No map location set'}
+            </small>
+          </div>
+          <div className="sf-owner-listing-actions">
+            <button className="btn ghost" type="button" onClick={() => setEditingListing(house)}><PencilLine size={16}/>Edit</button>
+            <button className="btn ghost" type="button" onClick={() => setManagingRooms(house)}><BedDouble size={16}/>Rooms</button>
+            <button className="btn ghost" type="button" onClick={() => setEditingLocation(house)}><MapPin size={16}/>{house.latitude != null && house.longitude != null ? 'Update pin' : 'Set pin'}</button>
+            <Link className="btn ghost" to={`/property/${house.id}`}>View</Link>
+            <button className="btn ghost" type="button" onClick={() => deleteListing(house)} aria-label={`Delete ${house.house_name}`}><Trash2 size={16}/></button>
+          </div>
+        </article>
+      ))}
+      {!rows.length && !error && <div className="empty"><Building2 size={28}/><h3>No properties yet</h3><p>Your approved owner account can manage property listings here.</p></div>}
+    </> : <>
+      <div className="statgrid">
+        {Object.entries(stats).map(([key, value]) => (
+          <div className="stat" key={key}>
+            <small>{key.replaceAll('_', ' ')}</small>
+            <b>{value}</b>
+          </div>
+        ))}
+      </div>
+
+      <div className="admin-owner-applications-link">
+        <h2>Owner Verification Queue</h2>
+        <p className="muted">
+          Review submitted identity documents, proof of ownership, and property photos before granting Boarding House Owner access.
+        </p>
+        <Link className="btn primary" to="/admin/owner-applications">
+          <FileCheck2 size={16} /> Review Owner Applications ({stats.pending_applications || 0} pending)
+        </Link>
+      </div>
+
+      <div className="sectionhead compact">
+        <div>
+          <h2>Reports & Moderation</h2>
+          <p className="muted">Review user-submitted reports and update their investigation status.</p>
+        </div>
+      </div>
+      {reports.length ? reports.map(report => (
+        <div className="listrow sf-owner-listing" key={report.id}>
+          <div>
+            <b>{report.reason} <small style={{ display: 'inline' }}>({report.target_type})</small></b>
+            <small>{report.details || 'No additional details provided.'}</small>
+            <small>Status: <strong>{report.report_status}</strong> · {new Date(report.created_at).toLocaleDateString()}</small>
+          </div>
+          <div className="sf-owner-listing-actions">
+            {report.report_status !== 'investigating' && (
+              <button type="button" className="btn ghost" onClick={() => updateReportStatus(report.id, 'investigating')}>
+                <ShieldAlert size={15} /> Investigate
+              </button>
+            )}
+            {report.report_status !== 'resolved' && (
+              <button type="button" className="btn primary" onClick={() => updateReportStatus(report.id, 'resolved')}>
+                <Check size={15} /> Resolve
+              </button>
+            )}
+            {report.report_status !== 'dismissed' && (
+              <button type="button" className="btn ghost" onClick={() => updateReportStatus(report.id, 'dismissed')}>
+                Dismiss
+              </button>
+            )}
+          </div>
+        </div>
+      )) : <div className="empty"><h3>No reports submitted</h3><p>User reports will appear here for moderation.</p></div>}
+
+      <div className="sectionhead compact">
+        <div>
+          <h2>Property Listings Moderation</h2>
+          <p className="muted">Activate, hide, or suspend published boarding house listings.</p>
+        </div>
+      </div>
+      {allHouses.length ? allHouses.map(house => (
+        <div className="listrow sf-owner-listing" key={house.id}>
+          <div>
+            <b>{house.house_name}</b>
+            <small>{house.barangay || 'Mati'} · Status: <strong>{house.listing_status}</strong></small>
+          </div>
+          <div className="sf-owner-listing-actions">
+            <Link className="btn ghost" to={`/property/${house.id}`}>View</Link>
+            {house.listing_status !== 'active' && (
+              <button type="button" className="btn ghost" onClick={() => updateHouseStatus(house.id, 'active')}>
+                Activate
+              </button>
+            )}
+            {house.listing_status !== 'suspended' && (
+              <button type="button" className="btn ghost" onClick={() => updateHouseStatus(house.id, 'suspended')}>
+                Suspend
+              </button>
+            )}
+          </div>
+        </div>
+      )) : <div className="empty"><h3>No listings yet</h3><p>Published boarding houses will appear here.</p></div>}
+    </>}
+    {editingLocation && <LocationPicker property={editingLocation} onClose={() => setEditingLocation(null)} onSaved={handleSaved}/>}
+    {editingListing && <EditListing property={editingListing} onClose={() => setEditingListing(null)} onUpdated={handleUpdated}/>}
+    {managingRooms && <ManageRooms property={managingRooms} onClose={() => setManagingRooms(null)} onRoomsChanged={handleRoomsChanged}/>}
+    {addingListing && <AddListing onClose={() => setAddingListing(false)} onCreated={handleCreated}/>}
+  </section>;
+}
+
+export function OwnerReservations() {
+  const { user } = useAuth();
+  const [rows, setRows] = useState([]);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [decidingId, setDecidingId] = useState('');
+
+  async function loadReservations() {
+    if (!supabase || !user) {
+      setLoading(false);
+      return;
+    }
+
+    const { data, error } = await supabase
+      .from('reservations')
+      .select(`
+        id,
+        status,
+        payment_status,
+        requested_quantity,
+        move_in_date,
+        renter_name_snapshot,
+        renter_message,
+        created_at,
+        room:rooms(
+          room_name,
+          boarding_house:boarding_houses!inner(
+            id,
+            house_name,
+            owner_id
+          )
+        )
+      `)
+      .eq('room.boarding_house.owner_id', user.id)
+      .order('created_at', { ascending: false });
+
+    if (error) setError(error.message);
+    else setRows(data || []);
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    let active = true;
+    async function init() {
+      if (!supabase || !user) {
+        if (active) setLoading(false);
+        return;
+      }
+      await loadReservations();
+    }
+    init();
+    return () => { active = false; };
+  }, [user]);
+
+  async function decideReservation(reservation, approve) {
+    const actionLabel = approve ? 'approve' : 'reject';
+    if (!window.confirm(`Are you sure you want to ${actionLabel} this reservation request?`)) {
+      return;
+    }
+    setDecidingId(reservation.id);
+    setError('');
+    setNotice('');
+    try {
+      const { error } = await supabase.rpc('owner_decide_reservation', {
+        p_reservation_id: reservation.id,
+        p_approve: approve,
+      });
+      if (error) throw error;
+      setNotice(`Reservation request ${approve ? 'approved' : 'rejected'}.`);
+      await loadReservations();
+    } catch (err) {
+      setError(err.message || `Unable to ${actionLabel} this reservation.`);
+    } finally {
+      setDecidingId('');
+    }
+  }
+
+  return <section className="section">
+    <span className="eyebrow">OWNER WORKSPACE</span>
+    <h1>Reservation requests</h1>
+    <p className="muted">Review and approve or reject reservation requests for your properties.</p>
+    {error && <Notice type="error">{error}</Notice>}
+    {notice && <Notice type="success">{notice}</Notice>}
+    {loading ? <div className="state">Loading reservations…</div> : rows.length ? rows.map(reservation =>
+      <div className="listrow sf-owner-listing" key={reservation.id}>
+        <div>
+          <b>{reservation.room?.boarding_house?.house_name || 'Property reservation'}</b>
+          <small>
+            {reservation.room?.room_name || 'Room not specified'} · Qty {reservation.requested_quantity || 1} · {reservation.status} · Move-in: {reservation.move_in_date || 'Not specified'}
+          </small>
+          {reservation.renter_name_snapshot && (
+            <small>Student: {reservation.renter_name_snapshot}{reservation.renter_message ? ` — "${reservation.renter_message}"` : ''}</small>
+          )}
+        </div>
+        <div className="sf-owner-listing-actions">
+          {reservation.status === 'pending' ? (
+            <>
+              <button
+                type="button"
+                className="btn primary"
+                disabled={decidingId === reservation.id}
+                onClick={() => decideReservation(reservation, true)}
+              >
+                <Check size={15} /> {decidingId === reservation.id ? 'Working…' : 'Approve'}
+              </button>
+              <button
+                type="button"
+                className="btn ghost"
+                disabled={decidingId === reservation.id}
+                onClick={() => decideReservation(reservation, false)}
+              >
+                <X size={15} /> Reject
+              </button>
+            </>
+          ) : (
+            <span>{reservation.payment_status || reservation.status}</span>
+          )}
+        </div>
+      </div>
+    ) : <div className="empty"><h3>No reservations yet</h3><p>Reservation requests for your properties will appear here.</p></div>}
+  </section>;
+}

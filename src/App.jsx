@@ -1,0 +1,34 @@
+import { Link, Route, Routes } from 'react-router-dom';
+import Layout from './components/Layout';
+import ProtectedRoute from './components/ProtectedRoute';
+import Auth, { ResetPassword } from './pages/Auth';
+import Discover from './pages/Discover';
+import Property from './pages/Property';
+import Workspace, { OwnerReservations } from './pages/Workspace';
+import { Favorites, Reservations } from './pages/AccountPages';
+import Account from './pages/Account';
+import OwnerApplication from './pages/OwnerApplication';
+import OwnerApplications from './pages/OwnerApplications';
+
+export default function App() {
+  return (
+    <Layout>
+      <Routes>
+        <Route path="/" element={<Discover />} />
+        <Route path="/login" element={<Auth />} />
+        <Route path="/register" element={<Auth register />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/property/:id" element={<Property />} />
+        <Route path="/account" element={<ProtectedRoute allowMissingProfile><Account /></ProtectedRoute>} />
+        <Route path="/owner-application" element={<ProtectedRoute roles={['renter']}><OwnerApplication /></ProtectedRoute>} />
+        <Route path="/favorites" element={<ProtectedRoute roles={['renter']}><Favorites /></ProtectedRoute>} />
+        <Route path="/my-reservations" element={<ProtectedRoute roles={['renter']}><Reservations /></ProtectedRoute>} />
+        <Route path="/owner/reservations" element={<ProtectedRoute roles={['owner']}><OwnerReservations /></ProtectedRoute>} />
+        <Route path="/admin/owner-applications" element={<ProtectedRoute roles={['admin']}><OwnerApplications /></ProtectedRoute>} />
+        <Route path="/owner/*" element={<ProtectedRoute roles={['owner']}><Workspace role="owner" /></ProtectedRoute>} />
+        <Route path="/admin/*" element={<ProtectedRoute roles={['admin']}><Workspace role="admin" /></ProtectedRoute>} />
+        <Route path="*" element={<section className="section"><h1>Page not found</h1><Link className="btn primary" to="/">Return home</Link></section>} />
+      </Routes>
+    </Layout>
+  );
+}
