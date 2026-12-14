@@ -341,6 +341,14 @@ export default function OwnerApplication() {
             <span>Status: <strong>{approved ? 'Approved' : 'Under Review'}</strong></span>
             <span>Submitted: <strong>{new Date(application.created_at).toLocaleDateString()}</strong></span>
           </div>
+          {!approved && (
+            <div className="owner-application-status-meta" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
+              <strong>What happens next</strong>
+              <span>1. An administrator reviews your details and supporting documents.</span>
+              <span>2. The decision is recorded on this application — check back here or on your Profile Dashboard for the updated status.</span>
+              <span>3. If approved, owner access is granted automatically and the Owner Dashboard link appears in your navigation. No action is needed from you meanwhile.</span>
+            </div>
+          )}
           {approved ? (
             <Link className="btn primary" to="/owner">Open Owner Dashboard</Link>
           ) : (

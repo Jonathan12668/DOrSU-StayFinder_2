@@ -1,6 +1,6 @@
 
 import { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { Eye, EyeOff } from 'lucide-react';
@@ -22,6 +22,10 @@ export default function Auth({ register = false }) {
 
   const { configured } = useAuth();
   const nav = useNavigate();
+  const [searchParams] = useSearchParams();
+  // Internal return path set by ProtectedRoute (e.g. /property/:id after login).
+  const rawNext = searchParams.get('next') || '';
+  const nextPath = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/';
 
   function change(e) {
     setF(prev => ({
@@ -73,7 +77,7 @@ export default function Auth({ register = false }) {
         if (error) throw error;
 
         if (data.session) {
-          nav('/');
+          nav(nextPath);
         } else {
           setMessage(
             'Account created. Check your email if confirmation is required before signing in.'
@@ -88,7 +92,7 @@ export default function Auth({ register = false }) {
 
         if (error) throw error;
 
-        nav('/');
+        nav(nextPath);
       }
 
     } catch (x) {

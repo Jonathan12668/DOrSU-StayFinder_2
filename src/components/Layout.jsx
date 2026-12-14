@@ -95,6 +95,23 @@ export default function Layout({ children }) {
       <main id="main-content">{children}</main>
       <footer>
         <span>© {new Date().getFullYear()} DOrSU StayFinder</span>
+        <nav className="footer-links" aria-label="Footer">
+          <Link to="/">Discover</Link>
+          {user ? (
+            <>
+              <Link to="/account">My account</Link>
+              {role === 'renter' && <Link to="/my-reservations">My reservations</Link>}
+              {role === 'renter' && <Link to="/favorites">Saved places</Link>}
+              {role === 'owner' && <Link to="/owner">Owner workspace</Link>}
+              {role === 'admin' && <Link to="/admin">Admin overview</Link>}
+            </>
+          ) : (
+            <>
+              <Link to="/login">Log in</Link>
+              <Link to="/register">Create account</Link>
+            </>
+          )}
+        </nav>
         <span>Find a place that feels like home.</span>
       </footer>
     </div>

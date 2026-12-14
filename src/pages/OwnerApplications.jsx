@@ -8,7 +8,9 @@ import {
   Search,
   ShieldCheck,
   X,
+  ArrowLeft,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import Notice from '../components/Notice';
 
@@ -244,6 +246,7 @@ export default function OwnerApplications() {
 
   return (
     <section className="section owner-admin-page">
+      <Link className="backlink" to="/admin"><ArrowLeft size={16} /> Back to administrator dashboard</Link>
       <div className="owner-admin-heading">
         <div>
           <span className="eyebrow">PLATFORM ADMINISTRATION</span>
