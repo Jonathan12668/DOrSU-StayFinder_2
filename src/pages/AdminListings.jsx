@@ -155,7 +155,7 @@ export default function AdminListings() {
         setBusyId('');
         if (rpcError) {
           const hint = /function .*admin_manage_listing|Could not find the function/i.test(rpcError.message)
-            ? ' Run supabase/admin_dashboard_migration.sql in the Supabase SQL Editor first.'
+            ? ' Check that VITE_SUPABASE_URL in .env points at the same Supabase project where admin_dashboard_migration.sql was run, restart the dev server (or rebuild/redeploy) after any .env change so the new env is picked up, and ensure the PostgREST schema cache was reloaded there (NOTIFY pgrst, \'reload schema\').'
             : '';
           setError(`${rpcError.message}${hint}`);
           toast(`Could not ${action} listing.`, 'error');
