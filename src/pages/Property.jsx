@@ -4,7 +4,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
   MapPin, Heart, CalendarDays, ArrowLeft, ShieldCheck, Star, Check, House, Users, Clock3, X,
-  BedDouble, Car, ChevronLeft, ChevronRight, Droplets, Eye, Flame, KeyRound, LayoutGrid, Phone,
+  BedDouble, Car, ChevronLeft, ChevronRight, Droplets, Eye, KeyRound, LayoutGrid, Phone,
   Share2, Shirt, CookingPot, Wifi,
 } from 'lucide-react';
 import { hasStayedThreeDays } from '../lib/rating';
@@ -495,6 +495,9 @@ export default function Property() {
         <aside className="reservebox sf-prop-reserve" aria-label="Reservation panel">
           <span className="eyebrow">MAKE THIS YOUR NEXT HOME</span>
           <h2>Request a reservation</h2>
+          {lowestPrice !== null && (
+            <p className="sf-prop-panel-price"><strong>{money(lowestPrice)}</strong> <span>from / {rooms.find(r => Number(r.price) === lowestPrice)?.pricing_type === 'per_head' ? 'person' : rooms.find(r => Number(r.price) === lowestPrice)?.pricing_type === 'per_room' ? 'room' : 'unit'}</span></p>
+          )}
           <p className="muted">Choose a room option and send your request to the property owner.</p>
           {err && <Notice type="error">{err}</Notice>}
           {msg && <Notice type="success">{msg}</Notice>}
@@ -506,10 +509,10 @@ export default function Property() {
                   {rooms.map(r => <option value={r.id} key={r.id}>{r.room_name} — {money(r.price)}</option>)}
                 </select>
               </label>
-              <label>Quantity<input type="number" min="1" max="10" value={qty} onChange={e => setQty(Number(e.target.value))} /></label>
+              <label>Quantity<input type="number" min="1" max={Math.max(1, roomInfo.find(x => x.room.id === room)?.availability.availableUnits || 10)} value={qty} onChange={e => setQty(Number(e.target.value))} /></label>
               <label>Preferred move-in date<input type="date" min={new Date().toISOString().slice(0, 10)} value={date} onChange={e => setDate(e.target.value)} required /></label>
               <label>Message to owner <small>Optional</small><textarea value={note} onChange={e => setNote(e.target.value)} maxLength="1000" rows="3" placeholder="Share any questions or details…" /></label>
-              <button className="btn primary wide" disabled={busy || !user}>{busy ? 'Submitting…' : 'Request reservation'}</button>
+              <button className="btn primary wide" disabled={busy || !user || profile?.role !== 'renter' || isOwnListing || totalAvailable === 0}>{busy ? 'Submitting…' : 'Request reservation'}</button>
             </form>
           ) : (
             <Notice type="warning">Reservations are unavailable until room options are added.</Notice>
@@ -517,6 +520,11 @@ export default function Property() {
           <button className="btn ghost wide favorite" onClick={favorite} aria-pressed={saved}>
             <Heart size={17} fill={saved ? 'currentColor' : 'none'} />{saved ? 'Saved to favorites' : 'Save to favorites'}
           </button>
+          {rooms.length > 0 && totalAvailable === 0 && <Notice type="warning">No units are currently available in this property. You can still save it and check back later.</Notice>}
+          {isOwnListing && <Notice type="info">This is your listing. Students&rsquo; requests will appear in your Owner Workspace reservations.</Notice>}
+          {user && profile?.role && profile.role !== 'renter' && !isOwnListing && (
+            <Notice type="warning">Only student accounts can request reservations. You are signed in as a {profile.role === 'admin' ? 'administrator' : 'boarding house owner'}.</Notice>
+          )}
           {!user && (
             <Notice type="warning">
               Reservations and saved places need a student account.{' '}

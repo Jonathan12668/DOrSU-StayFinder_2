@@ -1381,3 +1381,6 @@ input[type="checkbox"],input[type="radio"]{min-height:auto;width:20px;height:20p
 @media (prefers-reduced-motion:reduce){
   .sf-prop-skel-line,.sf-prop-skel-box{animation:none}
 }
+.sf-prop-panel-price{display:flex;gap:8px;align-items:baseline;margin:0 0 4px}
+.sf-prop-panel-price strong{font:800 1.7rem Manrope,sans-serif;color:var(--teal-dark)}
+.sf-prop-panel-price span{color:var(--muted);font-size:.92rem;font-weight:600}
