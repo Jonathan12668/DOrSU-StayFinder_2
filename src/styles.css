@@ -1079,3 +1079,4 @@ input[type="checkbox"],input[type="radio"]{min-height:auto;width:20px;height:20p
 .footer-links{display:flex;gap:16px;flex-wrap:wrap}
 .footer-links a{font-weight:600;color:var(--teal-dark);min-height:44px;display:inline-flex;align-items:center}
 .footer-links a:hover{text-decoration:underline}
+.field-error{display:block;color:var(--danger,#b3261e);font-size:14px;font-weight:600;margin-top:6px}

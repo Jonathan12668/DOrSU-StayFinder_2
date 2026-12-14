@@ -19,6 +19,11 @@ export default function Auth({ register = false }) {
   const [busy, setBusy] = useState(false);
   const [forgot, setForgot] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [confirmTouched, setConfirmTouched] = useState(false);
+  const passwordsMismatch = register && confirmPassword.length > 0 && confirmPassword !== f.password;
+  const showConfirmError = confirmTouched && confirmPassword !== f.password;
 
   const { configured } = useAuth();
   const nav = useNavigate();
@@ -36,6 +41,13 @@ export default function Auth({ register = false }) {
 
   async function submit(e) {
     e.preventDefault();
+
+    // Client-side match check: never reach the API with mismatched passwords.
+    if (register && f.password !== confirmPassword) {
+      setConfirmTouched(true);
+      setError('Passwords do not match. Please re-enter your password in both fields.');
+      return;
+    }
 
     setBusy(true);
     setError('');
@@ -63,6 +75,13 @@ export default function Auth({ register = false }) {
         );
 
       } else if (register) {
+        // Re-validate immediately before the API call. The confirm value is
+        // validation-only: it is never sent to Supabase or stored anywhere —
+        // the signUp payload below is constructed without it.
+        if (f.password !== confirmPassword) {
+          setConfirmTouched(true);
+          throw new Error('Passwords do not match.');
+        }
         const { data, error } = await supabase.auth.signUp({
           email: f.email,
           password: f.password,
@@ -234,6 +253,40 @@ export default function Auth({ register = false }) {
                     {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
                   </button>
                 </span>
+              </label>
+            )}
+
+            {register && !forgot && (
+              <label>
+                Confirm Password
+                <span className="password-wrap">
+                  <input
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    name="confirm-password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    onBlur={() => setConfirmTouched(true)}
+                    minLength={8}
+                    required
+                    autoComplete="new-password"
+                    aria-invalid={showConfirmError || passwordsMismatch}
+                    aria-describedby={showConfirmError ? 'confirm-password-error' : undefined}
+                  />
+                  <button
+                    type="button"
+                    className="password-toggle"
+                    onClick={() => setShowConfirmPassword((v) => !v)}
+                    aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showConfirmPassword}
+                  >
+                    {showConfirmPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                  </button>
+                </span>
+                {(showConfirmError || passwordsMismatch) && (
+                  <span className="field-error" id="confirm-password-error" role="alert">
+                    Passwords do not match.
+                  </span>
+                )}
               </label>
             )}
 
