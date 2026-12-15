@@ -150,7 +150,7 @@ function LocationPicker({ property = null, initialPoint = null, onClose, onSaved
       const results = await response.json();
       if (!results.length) throw new Error('No matching place found. Move the map and select the exact location instead.');
       setPoint([Number(results[0].lat), Number(results[0].lon)]);
-    } catch (error) { setMessage(error.message); }
+    } catch (error) { console.error('[Workspace:searchPlace]', error); setMessage(friendlyError(error, 'Location search is temporarily unavailable.')); }
     finally { setSearching(false); }
   }
 
@@ -200,7 +200,7 @@ function LocationPicker({ property = null, initialPoint = null, onClose, onSaved
       if (!data) throw new Error('The location was not saved. Check that you own this listing and try again.');
       onSaved(property.id, point);
       onClose();
-    } catch (error) { setMessage(error.message || 'Unable to save this location.'); }
+    } catch (error) { console.error('[Workspace:saveLocation]', error); setMessage(friendlyError(error, 'Unable to save this location.')); }
     finally { setSaving(false); }
   }
 
@@ -308,7 +308,8 @@ function AddListing({ onClose, onCreated }) {
       onCreated({ ...house, rooms: createdRooms });
       onClose();
     } catch (error) {
-      setMessage(error.message || 'Unable to create this boarding house.');
+      console.error('[Workspace:createListing]', error);
+      setMessage(friendlyError(error, 'Unable to create this boarding house.'));
     } finally {
       setSaving(false);
     }
@@ -717,7 +718,8 @@ function EditListing({ property, onClose, onUpdated }) {
       onUpdated(data);
       onClose();
     } catch (error) {
-      setMessage(error.message || 'Unable to update this property.');
+      console.error('[Workspace:updateListing]', error);
+      setMessage(friendlyError(error, 'Unable to update this property.'));
     } finally {
       setSaving(false);
     }
@@ -910,7 +912,8 @@ function ManageRooms({ property, onClose, onRoomsChanged }) {
       }
       resetForm();
     } catch (error) {
-      setMessage(error.message || 'Unable to save room option.');
+      console.error('[Workspace:saveRoom]', error);
+      setMessage(friendlyError(error, 'Unable to save room option.'));
     } finally {
       setBusy(false);
     }
@@ -933,7 +936,8 @@ function ManageRooms({ property, onClose, onRoomsChanged }) {
           onRoomsChanged(property.id, nextRooms);
           if (editingRoomId === room.id) resetForm();
         } catch (error) {
-          setMessage(error.message || 'Unable to delete room option.');
+          console.error('[Workspace:deleteRoom]', error);
+          setMessage(friendlyError(error, 'Unable to delete room option.'));
         } finally {
           setBusy(false);
         }
@@ -1099,7 +1103,7 @@ function FacilitiesManager({ property, onClose }) {
       ? await supabase.from('house_amenities').delete().eq('house_id', property.id).eq('amenity_id', amenity.id)
       : await supabase.from('house_amenities').insert({ house_id: property.id, amenity_id: amenity.id });
     setBusyId('');
-    if (error) { setMessage(error.message); return; }
+    if (error) { console.error('[Workspace:toggleFacility]', error); setMessage(friendlyError(error, 'Unable to update facilities.')); return; }
     setSelected((current) => {
       const next = new Set(current);
       if (has) next.delete(amenity.id); else next.add(amenity.id);
@@ -1186,13 +1190,13 @@ export default function Workspace({ role }) {
           pending_applications: pendingAppsResult.count || 0,
           ...baseStats,
         });
-        if (reportsResult.error) setError(reportsResult.error.message);
+        if (reportsResult.error) { console.error('[Workspace:loadReports]', reportsResult.error); setError(friendlyError(reportsResult.error, 'Unable to load reports.')); }
         else setReports(reportsResult.data || []);
         const { data: usersData } = await supabase.from('profiles')
           .select('id,full_name,email,phone,role,account_status,created_at')
           .order('created_at', { ascending: false }).limit(50);
         if (live) setUsers(usersData || []);
-        if (housesResult.error) setError(housesResult.error.message);
+        if (housesResult.error) { console.error('[Workspace:loadHouses]', housesResult.error); setError(friendlyError(housesResult.error, 'Unable to load listings.')); }
         else setAllHouses(housesResult.data || []);
       }
     }

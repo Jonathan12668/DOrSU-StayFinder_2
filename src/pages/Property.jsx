@@ -130,6 +130,7 @@ export default function Property() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
+  const [notFound, setNotFound] = useState(false);
   const [room, setRoom] = useState('');
   const [date, setDate] = useState('');
   const [qty, setQty] = useState(1);
@@ -165,10 +166,18 @@ export default function Property() {
   useEffect(() => {
     let live = true;
     async function load() {
+      setNotFound(false);
+      setErr('');
       if (!supabase) { setErr('Supabase is not configured. Connect your project to view property details.'); return; }
       const { data, error } = await supabase.from('boarding_houses').select('*,rooms(*),house_amenities(amenities(*)),house_photos(*),reviews(id,rating,comment,created_at,review_status,renter_id,renter_name_snapshot)').eq('id', id).single();
       if (!live) return;
-      if (error) { setErr(error.message); return; }
+      if (error) {
+        // PGRST116 = no matching row: show a friendly not-found state instead
+        // of raw PostgREST text. Other failures go through friendlyError().
+        if (error.code === 'PGRST116') setNotFound(true);
+        else setErr(friendlyError(error, 'This property could not be loaded. Please try again later.'));
+        return;
+      }
       setH(data); setRooms(data?.rooms || []); setRoom(data?.rooms?.[0]?.id || '');
     }
     load();
@@ -309,7 +318,9 @@ export default function Property() {
   if (!h) {
     return (
       <section className="section">
-        {err
+        {notFound
+          ? <><h1>Property not found</h1><p className="muted">This property may have been removed or the link is incorrect.</p><Link to="/" className="backlink"><ArrowLeft size={16} /> Back to listings</Link></>
+          : err
           ? <><Notice type="error">{err}</Notice><Link to="/" className="backlink"><ArrowLeft size={16} /> Back to listings</Link></>
           : <div className="sf-prop-skeleton" role="status" aria-label="Loading property details"><div className="sf-prop-skel-line wide" /><div className="sf-prop-skel-line" /><div className="sf-prop-skel-box" /></div>}
       </section>

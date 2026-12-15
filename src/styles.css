@@ -1440,6 +1440,16 @@ input[type="checkbox"],input[type="radio"]{min-height:auto;width:20px;height:20p
   .landing-header{flex-wrap:wrap;row-gap:10px}
   .landing-header .landing-search{order:3;flex:1 1 100%}
 }
+/* Tablet header (761-1200px): wrap instead of overflowing (QA-04) —
+   row 1: brand + account; row 2: search + Filters; row 3: nav full width.
+   Nothing is hidden; desktop (>1200px) and mobile (<=760px) unchanged. */
+@media(min-width:761px) and (max-width:1200px){
+  .topbar{flex-wrap:wrap;row-gap:10px;column-gap:16px}
+  .topbar .nav{order:5;flex:1 1 100%;min-width:0}
+  .landing-header .account{order:2;flex:0 0 auto}
+  .landing-header .landing-search{order:3;flex:1 1 220px;min-width:0}
+  .landing-header .landing-filters{order:4;flex:0 0 auto}
+}
 
 /* ===== Landing header Filters (popover / bottom sheet) ===== */
 .landing-filters{position:relative;flex:0 0 auto}

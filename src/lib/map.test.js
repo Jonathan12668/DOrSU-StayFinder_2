@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   DORSU_CENTER,
   availabilitySummary,
@@ -200,9 +200,29 @@ describe('CARTO basemap configuration', () => {
       .toBe('https://example.com/style.json?raw=1&key=a%20b%26c');
   });
 
-  it('returns the URL unchanged when no key is configured', () => {
+  it('returns the URL unchanged when no key is configured', async () => {
     expect(withCartoKey(RASTER, '')).toBe(RASTER);
-    expect(withCartoKey(RASTER, undefined)).toBe(RASTER);
+    expect(withCartoKey(RASTER, null)).toBe(RASTER);
+    // Environment-independent: with the env key stubbed empty, the module's
+    // default key is empty even on machines that have a real key configured
+    // (passing `undefined` would fall back to that env key by design).
+    vi.stubEnv('VITE_CARTO_API_KEY', '');
+    vi.resetModules();
+    const fresh = await import('./map.js');
+    expect(fresh.withCartoKey(RASTER)).toBe(RASTER);
+    expect(fresh.CARTO_KEY_MISSING).toBe(true);
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it('appends the env-configured key by default when one is configured', async () => {
+    vi.stubEnv('VITE_CARTO_API_KEY', 'env-test-key');
+    vi.resetModules();
+    const fresh = await import('./map.js');
+    expect(fresh.withCartoKey(RASTER)).toBe(`${RASTER}?key=env-test-key`);
+    expect(fresh.CARTO_KEY_MISSING).toBe(false);
+    vi.unstubAllEnvs();
+    vi.resetModules();
   });
 
   it('points the primary raster, dark raster, and future vector configs at CARTO', () => {
