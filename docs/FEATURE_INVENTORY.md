@@ -1,5 +1,7 @@
 # StayFinder Feature Inventory and Migration Traceability
 
+> **Superseded (2026-12-15 inspection):** this inventory predates the notifications center, reviews UI, room photos and profile redesign. The current authoritative inventory is [`docs/feature-inventory.md`](./feature-inventory.md). Kept for history; do not use rows below for current status.
+
 | Capability | Target | Status |
 |---|---|---|
 | Student/owner/admin roles | Supabase Auth + profiles + RLS | Implemented. Public signup creates `renter` only; owner role is granted by the admin-reviewed `review_owner_application` RPC; admin provisioning remains manual (no frontend role picker). |

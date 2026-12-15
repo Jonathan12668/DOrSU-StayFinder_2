@@ -26,7 +26,7 @@ This is the migrated React/Vite application foundation built from the supplied P
 2. Run `npm install`.
 3. Copy `.env.example` to `.env`.
 4. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` using the Supabase publishable/anon key only.
-5. In Supabase SQL Editor, run `supabase/schema.sql`, then `supabase/functions.sql`, then `supabase/policies.sql`, then `supabase/seed.sql`.
+5. In Supabase SQL Editor, run the files in `supabase/` in the order listed in `supabase/README.md`. For a brand-new project, start from the authoritative pg_dump at the repo root (`schema.sql`), then `supabase/policies.sql`, then `supabase/functions.sql`, then `supabase/seed.sql`. Do NOT use `supabase/schema.sql` alone for a new project — it is a reference subset missing the owner-application tables and RLS enables.
 6. Run `supabase/owner_application_migration.sql` after the base schema, functions, and policies. This additive migration creates the owner-application tables, private document bucket and policies, and trusted submit/review functions. Do not execute it against production until reviewed and backed up.
 7. In Supabase Auth settings, keep the Email provider enabled and **Confirm email disabled**. Every public signup creates a `renter` account; users apply for owner access from their Account page, and only administrator approval grants the `owner` role.
 8. Configure Auth redirect URLs and create an administrator account through a trusted manual provisioning process. Never allow public self-registration as admin.
@@ -47,7 +47,7 @@ This is the migrated React/Vite application foundation built from the supplied P
 ## Current limitations
 - The live Supabase project must have every migration in `supabase/README.md` applied in order (security hardening last). The admin console, notifications center, profile preferences, and payments depend on those migrations; screens for them will error against a database that is missing them.
 - Payments are not functional until `supabase/payment_migration.sql` is applied, the PayMongo Edge Functions are deployed, and the PayMongo secrets/webhook are configured (see "PayMongo GCash/Maya payment setup" below).
-- Property photos are currently displayed from `cover_image` / `house_photos` rows; there is not yet an owner photo upload/management UI, and in-app report submission is not yet implemented (remaining audit follow-ups).
+- Property photos are displayed from `cover_image` / `house_photos` rows, with an owner photo manager in the Workspace and per-room photos (migration #21 in `supabase/README.md`; the app tolerates the table being absent). In-app report submission is implemented on the property page, with moderation in the admin console.
 - Availability counts use each room's owner-recorded `external_occupied_units`, because other tenants' reservations are not readable under RLS; final availability is confirmed by the owner/at reservation time.
 - The scheduled expiration function must be configured with Supabase Cron or another trusted scheduler.
 - The campus reference coordinates must be independently verified before any distance calculation is relied upon.

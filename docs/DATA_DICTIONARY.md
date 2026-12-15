@@ -18,4 +18,4 @@
 | notifications | Persistent user notifications | recipient_id |
 | system_settings | Controlled platform settings | setting_key |
 
-Column definitions and constraints are authoritative in `supabase/schema.sql`.
+Column definitions and constraints are authoritative in the repo-root `schema.sql` pg_dump (18 tables); `supabase/schema.sql` is a reference subset only. See `supabase/README.md` (§Schema files).

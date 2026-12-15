@@ -7,7 +7,7 @@ secret exists in frontend code.
 ## 1. Push the code to GitHub
 From this folder:
 ```
-git push -u origin main
+git push -u origin master   # this repo's branch is `master`
 ```
 (If no GitHub repo exists yet, create an empty repo on github.com, add it as
 `origin`, then push. Never commit `.env`.)
@@ -29,10 +29,13 @@ git push -u origin main
 
 ## 3. Supabase side (one-time)
 1. Run any not-yet-applied files from `supabase/` in the SQL Editor, in the
-   order listed in `supabase/README.md` (currently through #19,
-   `admin_analytics_rpc_migration.sql`). On the project audited in
-   December 2026, files #14–#19 are **not applied yet** — the homepage shows
-   a friendly error until #14/#15 are run. Each file is safe to re-run.
+   order listed in `supabase/README.md` (currently through #22,
+   `profile_redesign_migration.sql`, including unnumbered 12a/14a). See
+   `docs/supabase-manual-checklist.md` for the exact order, pre-checks and
+   verification queries. As of the December 2026 audit, #7 and #20–#22 were
+   confirmed NOT applied and #14–#19 unverified — the homepage may show a
+   friendly error until the read-permissions files are run. Most files are
+   safe to re-run; `policies.sql` is not (run it once, only if missing).
 2. Authentication → URL Configuration: add your production URL to
    **Redirect URLs**, e.g. `https://your-app.vercel.app/**`
    (keep `http://localhost:5173/**` for local dev).
