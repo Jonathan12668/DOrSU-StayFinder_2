@@ -23,7 +23,10 @@ git push -u origin main
 
 ## 3. Supabase side (one-time)
 1. Run any not-yet-applied files from `supabase/` in the SQL Editor, in the
-   order listed in `supabase/README.md`.
+   order listed in `supabase/README.md` (currently through #19,
+   `admin_analytics_rpc_migration.sql`). On the project audited in
+   December 2026, files #14–#19 are **not applied yet** — the homepage shows
+   a friendly error until #14/#15 are run. Each file is safe to re-run.
 2. Authentication → URL Configuration: add your production URL to
    **Redirect URLs**, e.g. `https://your-app.vercel.app/**`
    (keep `http://localhost:5173/**` for local dev).
@@ -33,7 +36,14 @@ git push -u origin main
    `admin`. Owners only become owners via admin-approved applications.
 
 ## 4. Verify after deploy
-- Open the production URL: homepage loads, search/filter area responds.
+- Open the production URL: homepage loads **real listings** (not an error
+  panel), search/filter area responds, map pins show the availability legend.
+- As an owner: upload a property photo in Edit listing → Photos; it should
+  appear in the property gallery.
+- As a renter: report a listing/review from the property page; it appears
+  under Admin → Reports.
+- Suspend a test account (Admin → Users): with its existing session it
+  should immediately lose API access (server-side enforcement, migration #16).
 - Register a test renter, submit a reservation, cancel it from
   *My reservations*.
 - Deep links like `/login` and `/property/<id>` load on refresh (SPA rewrite).
