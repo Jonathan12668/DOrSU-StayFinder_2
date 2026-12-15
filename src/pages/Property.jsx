@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useLocation, useNavigate } from 'react-router-dom';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
   MapPin, Heart, CalendarDays, ArrowLeft, ShieldCheck, Star, Check, House, Users, Clock3, X,
   BedDouble, Car, ChevronLeft, ChevronRight, Droplets, Eye, KeyRound, LayoutGrid, Phone,
-  Share2, Shirt, CookingPot, Wifi, Navigation,
+  Share2, Shirt, CookingPot, Wifi, Navigation, Flag,
 } from 'lucide-react';
 import { hasStayedThreeDays } from '../lib/rating';
 import { assertPageSession } from '../lib/sessionGuard';
@@ -16,6 +16,7 @@ import { DORSU_CENTER, DORSU_LABEL, formatDistance, haversineKm, routeToDorsuUrl
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import Notice from '../components/Notice';
+import { friendlyError } from '../lib/errorMessage';
 import PhotoViewer from '../components/PhotoViewer';
 
 const money = n => `₱${Number(n || 0).toLocaleString('en-PH')}`;
@@ -30,6 +31,86 @@ const FACILITY_ICONS = {
   parking: Car,
   other: Check,
 };
+
+const REPORT_REASONS = [
+  'Incorrect listing information',
+  'Wrong location on the map',
+  'Inappropriate or misleading photos',
+  'Suspected scam or fake listing',
+  'Inappropriate review content',
+  'Other',
+];
+
+// Report dialog (audit F-14): signed-in users only; the reporter id always
+// comes from the session, never from form state. Submits to public.reports
+// (AdminReports queues it) after a duplicate-open-report pre-check.
+function ReportDialog({ user, targetType, targetId, targetLabel, onClose, onReported }) {
+  const [reason, setReason] = useState(targetType === 'review' ? 'Inappropriate review content' : 'Incorrect listing information');
+  const [details, setDetails] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(event) {
+    event.preventDefault();
+    setError('');
+    if (!reason) { setError('Please choose a reason.'); return; }
+    if (details.length > 1500) { setError('Details must be 1500 characters or fewer.'); return; }
+    if (!supabase || !user) { setError('Please sign in to submit a report.'); return; }
+    setBusy(true);
+    try {
+      const { data: existing, error: dupError } = await supabase
+        .from('reports')
+        .select('id')
+        .eq('reporter_id', user.id)
+        .eq('target_id', targetId)
+        .eq('report_status', 'open');
+      if (dupError) throw dupError;
+      if (existing?.length) {
+        setError('You already have an open report for this item. An administrator will review it.');
+        setBusy(false);
+        return;
+      }
+      const { error: insertError } = await supabase.from('reports').insert({
+        reporter_id: user.id,
+        target_type: targetType,
+        target_id: targetId,
+        reason,
+        details: details.trim() || null,
+      });
+      if (insertError) throw insertError;
+      onReported();
+    } catch (err) {
+      setError(friendlyError(err, 'Unable to submit the report. Please try again.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="sf-admin-modal-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="sf-admin-modal" role="dialog" aria-modal="true" aria-labelledby="sf-report-title">
+        <button type="button" className="iconbtn" onClick={onClose} aria-label="Close report dialog"><X size={18} /></button>
+        <h2 id="sf-report-title">Report this {targetLabel}</h2>
+        <p className="muted">Reports go to StayFinder administrators for review. Please describe the problem factually.</p>
+        <form className="form" onSubmit={submit}>
+          <label>Reason
+            <select value={reason} onChange={e => setReason(e.target.value)} required>
+              {REPORT_REASONS.map(r => <option key={r} value={r}>{r}</option>)}
+            </select>
+          </label>
+          <label>Details (optional)
+            <textarea value={details} onChange={e => setDetails(e.target.value)} maxLength={1500} rows={4} placeholder="What seems wrong? Include dates, prices or wording you saw…" />
+          </label>
+          {error && <Notice type="error">{error}</Notice>}
+          <div className="sf-owner-dialog-actions">
+            <button type="button" className="btn ghost" onClick={onClose} disabled={busy}>Cancel</button>
+            <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Submitting…' : 'Submit report'}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
 
 function Stars({ value, size = 16 }) {
   return (
@@ -67,6 +148,17 @@ export default function Property() {
   const [descExpanded, setDescExpanded] = useState(false);
   const [reviewSort, setReviewSort] = useState('newest');
   const [shareNote, setShareNote] = useState('');
+  const [reportTarget, setReportTarget] = useState(null);
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  function openReport(targetType, targetId, targetLabel) {
+    if (!user) {
+      navigate(`/login?next=${encodeURIComponent(location.pathname + location.search)}`);
+      return;
+    }
+    setReportTarget({ targetType, targetId, targetLabel });
+  }
   const mapRef = useRef(null);
   const mapInstanceRef = useRef(null);
 
@@ -259,6 +351,16 @@ export default function Property() {
             )}
           </div>
           {shareNote && <p className="sf-prop-share-note" role="status">{shareNote}</p>}
+          {reportTarget && (
+            <ReportDialog
+              user={user}
+              targetType={reportTarget.targetType}
+              targetId={reportTarget.targetId}
+              targetLabel={reportTarget.targetLabel}
+              onClose={() => setReportTarget(null)}
+              onReported={() => { setReportTarget(null); setShareNote('Report submitted. An administrator will review it.'); }}
+            />
+          )}
         </div>
         <div className="sf-prop-header-actions">
           <button type="button" className="btn ghost sf-prop-action-btn" onClick={shareProperty} aria-label={`Share ${h.house_name}`}>
@@ -267,6 +369,11 @@ export default function Property() {
           <button type="button" className="btn ghost sf-prop-action-btn" onClick={favorite} aria-pressed={saved} aria-label={saved ? 'Remove from favorites' : 'Save to favorites'}>
             <Heart size={17} fill={saved ? 'currentColor' : 'none'} /> {saved ? 'Saved' : 'Save'}
           </button>
+          {!isOwnListing && (
+            <button type="button" className="btn ghost sf-prop-action-btn" onClick={() => openReport('listing', h.id, 'listing')} aria-label={`Report ${h.house_name}`}>
+              <Flag size={17} /> Report
+            </button>
+          )}
         </div>
       </header>
 
@@ -455,6 +562,11 @@ export default function Property() {
                           <time dateTime={r.created_at}>{r.created_at ? new Date(r.created_at).toLocaleDateString('en-PH') : ''}</time>
                         </div>
                         <p>{r.comment || 'No written comment.'}</p>
+                        {user && r.renter_id !== user.id && (
+                          <button type="button" className="btn ghost sf-prop-review-report" onClick={() => openReport('review', r.id, 'review')} aria-label="Report this review">
+                            <Flag size={14} /> Report review
+                          </button>
+                        )}
                       </li>
                     ))}
                   </ul>

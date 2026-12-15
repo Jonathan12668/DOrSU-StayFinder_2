@@ -1504,3 +1504,6 @@ input[type="checkbox"],input[type="radio"]{min-height:auto;width:20px;height:20p
   .landing-header .brand small{display:none}
   .landing-header .landing-search{flex:1 1 auto}
 }
+
+/* Report actions on property page (F-14) */
+.sf-prop-review-report{display:inline-flex;align-items:center;gap:5px;margin-top:4px;padding:2px 8px;font-size:.82rem}
