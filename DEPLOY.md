@@ -19,6 +19,12 @@ git push -u origin main
 3. Add environment variables (Settings → Environment Variables, Production):
    - `VITE_SUPABASE_URL` = your Supabase project URL
    - `VITE_SUPABASE_ANON_KEY` = the publishable/anon key
+   - `VITE_CARTO_API_KEY` = your CARTO basemap API key (from your CARTO
+     account). The landing map's CARTO basemap requires it; without it the
+     map falls back to OpenStreetMap tiles and shows a "Basemap key
+     missing" diagnostic. Vite bakes env vars in at build time, so add the
+     key **before** deploying (or redeploy after adding it). Locally, put
+     it in `.env.local` (gitignored) — see `.env.example`.
 4. **Deploy.**
 
 ## 3. Supabase side (one-time)
@@ -38,6 +44,9 @@ git push -u origin main
 ## 4. Verify after deploy
 - Open the production URL: homepage loads **real listings** (not an error
   panel), search/filter area responds, map pins show the availability legend.
+- The landing map shows the CARTO basemap (no black screen, no "API KEY
+  REQUIRED" watermark, no "Basemap key missing" banner). If the banner
+  appears, `VITE_CARTO_API_KEY` is missing in Vercel — add it and redeploy.
 - As an owner: upload a property photo in Edit listing → Photos; it should
   appear in the property gallery.
 - As a renter: report a listing/review from the property page; it appears

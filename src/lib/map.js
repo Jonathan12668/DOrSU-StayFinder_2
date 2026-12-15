@@ -13,6 +13,34 @@ export const DORSU_ADDRESS = 'Guang-guang, Dahican, City of Mati';
 
 export const MATI_CENTER = [6.9547, 126.2166];
 
+// CARTO basemap configuration. The API key is supplied through the
+// environment (VITE_CARTO_API_KEY in .env.local locally, Vercel env vars in
+// production) and appended to the basemap URLs automatically — never
+// hardcode a real key in source.
+export const CARTO_API_KEY = (import.meta.env?.VITE_CARTO_API_KEY || '').trim();
+export const CARTO_KEY_MISSING = !CARTO_API_KEY;
+
+export function withCartoKey(url, key = CARTO_API_KEY) {
+  if (!key) return url;
+  const separator = url.includes('?') ? '&' : '?';
+  return `${url}${separator}key=${encodeURIComponent(key)}`;
+}
+
+// Primary raster basemap (used as the Leaflet tile layer).
+export const CARTO_RASTER_BASEMAP_URL = withCartoKey(
+  'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+);
+// Dark raster variant used when the OS prefers a dark colour scheme.
+export const CARTO_DARK_RASTER_BASEMAP_URL = withCartoKey(
+  'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+);
+// Vector style kept for future use (e.g. a GL renderer). Leaflet cannot
+// consume a vector style JSON as a tile layer, so it is intentionally not
+// wired up as a tile layer here.
+export const CARTO_VECTOR_BASEMAP_URL = withCartoKey(
+  'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
+);
+
 function toPoint(value) {
   if (Array.isArray(value)) return [Number(value[0]), Number(value[1])];
   if (value && typeof value === 'object') {

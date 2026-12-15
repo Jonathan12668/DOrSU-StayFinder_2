@@ -15,6 +15,10 @@ import {
   ratingSummary,
   routeToDorsuUrl,
   timeAgo,
+  CARTO_DARK_RASTER_BASEMAP_URL,
+  CARTO_RASTER_BASEMAP_URL,
+  CARTO_VECTOR_BASEMAP_URL,
+  withCartoKey,
 } from './map';
 
 // Real campus-adjacent point in Dahican (about 200 m from the DOrSU marker).
@@ -180,5 +184,30 @@ describe('initials and relative time', () => {
     expect(timeAgo('2026-06-13T12:00:00Z', now)).toBe('2d ago');
     expect(timeAgo('2026-05-01T12:00:00Z', now)).toContain('2026');
     expect(timeAgo('not-a-date', now)).toBe('');
+  });
+});
+
+describe('CARTO basemap configuration', () => {
+  const RASTER = 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';
+
+  it('appends the configured key to the raster URL exactly once', () => {
+    expect(withCartoKey(RASTER, 'test-key-123'))
+      .toBe(`${RASTER}?key=test-key-123`);
+  });
+
+  it('uses & when the URL already has a query string and URL-encodes the key', () => {
+    expect(withCartoKey('https://example.com/style.json?raw=1', 'a b&c'))
+      .toBe('https://example.com/style.json?raw=1&key=a%20b%26c');
+  });
+
+  it('returns the URL unchanged when no key is configured', () => {
+    expect(withCartoKey(RASTER, '')).toBe(RASTER);
+    expect(withCartoKey(RASTER, undefined)).toBe(RASTER);
+  });
+
+  it('points the primary raster, dark raster, and future vector configs at CARTO', () => {
+    expect(CARTO_RASTER_BASEMAP_URL).toContain('basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png');
+    expect(CARTO_DARK_RASTER_BASEMAP_URL).toContain('basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png');
+    expect(CARTO_VECTOR_BASEMAP_URL).toContain('basemaps.cartocdn.com/gl/voyager-gl-style/style.json');
   });
 });

@@ -18,6 +18,9 @@ import 'leaflet.markercluster/dist/MarkerCluster.css';
 import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 import {
   AVAILABILITY_LEVELS,
+  CARTO_DARK_RASTER_BASEMAP_URL,
+  CARTO_KEY_MISSING,
+  CARTO_RASTER_BASEMAP_URL,
   DORSU_ADDRESS,
   DORSU_CENTER,
   DORSU_LABEL,
@@ -32,20 +35,38 @@ function prefersDarkMode() {
     && window.matchMedia?.('(prefers-color-scheme: dark)').matches;
 }
 
+const OSM_TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+const CARTO_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>';
+
+if (CARTO_KEY_MISSING) {
+  console.warn('[StayFinder] VITE_CARTO_API_KEY is not set. The CARTO basemap needs it — add it to .env.local (see .env.example) and restart the dev server, or to Vercel env vars for production. Falling back to OpenStreetMap tiles meanwhile.');
+}
+
 const TILE_LAYERS = {
-  // The default layer follows the OS colour scheme: CARTO dark tiles in
-  // dark mode so the landing map does not glare on a dark page.
-  standard: prefersDarkMode()
+  // Primary basemap: CARTO raster (voyager), key appended from the
+  // environment (see CARTO_RASTER_BASEMAP_URL in lib/map.js). The default
+  // layer still follows the OS colour scheme: the CARTO dark raster in
+  // dark mode so the landing map does not glare on a dark page. When no
+  // CARTO key is configured, fall back to keyless OSM tiles so the map
+  // still works; an on-map diagnostic explains what to set.
+  standard: CARTO_KEY_MISSING
     ? {
-      label: 'Dark',
-      url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-    }
-    : {
       label: 'Standard',
-      url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    },
+      url: OSM_TILE_URL,
+      attribution: OSM_ATTRIBUTION,
+    }
+    : prefersDarkMode()
+      ? {
+        label: 'Dark',
+        url: CARTO_DARK_RASTER_BASEMAP_URL,
+        attribution: CARTO_ATTRIBUTION,
+      }
+      : {
+        label: 'Standard',
+        url: CARTO_RASTER_BASEMAP_URL,
+        attribution: CARTO_ATTRIBUTION,
+      },
   satellite: {
     label: 'Satellite',
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
@@ -578,6 +599,12 @@ export default function InteractivePropertyMap({
 
       {locationMessage && (
         <span className="sf-map-message" role="status">{locationMessage}</span>
+      )}
+
+      {CARTO_KEY_MISSING && layerName === 'standard' && (
+        <div className="sf-map-tile-error" role="alert">
+          <span>Basemap key missing: set VITE_CARTO_API_KEY in .env.local (see .env.example), then restart/redeploy. Showing OpenStreetMap meanwhile.</span>
+        </div>
       )}
 
       {tileError && (
