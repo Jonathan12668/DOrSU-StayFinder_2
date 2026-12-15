@@ -2276,3 +2276,41 @@ img.sf-edit-avatar-preview { border: 2px solid var(--surface); }
   .sf-profile-bodygrid[data-tab="posts"] .detail-main { grid-row: 3; }
   .sf-profile-bodygrid:not([data-tab="posts"]) .detail-main { grid-row: 2; }
 }
+
+/* ===== Sidebar navigation (desktop ≥1024); topbar mode below that ===== */
+@media (min-width: 1024px) {
+  .topbar {
+    position: fixed; left: 0; top: 0; bottom: 0;
+    width: 248px; height: auto; min-height: 0;
+    flex-direction: column; align-items: stretch; flex-wrap: nowrap;
+    gap: 14px; padding: 20px 14px; overflow-y: auto;
+    border-bottom: 0; border-right: 1px solid var(--border);
+    z-index: 40;
+  }
+  .shell main, .shell footer { margin-left: 248px; }
+  .topbar .nav { flex-direction: column; flex: none; gap: 4px; order: 1; }
+  .topbar .nav a { font-size: 14px; padding: 11px 12px; min-height: 44px; white-space: nowrap; }
+  .topbar .mobile-toggle { display: none !important; }
+  .topbar .landing-search { order: 2; flex: none; width: 100%; min-width: 0; }
+  .topbar .landing-filters { order: 2; }
+  .topbar .landing-filters-btn { width: 100%; justify-content: flex-start; }
+  .topbar .landing-filters-panel { left: 0; right: auto; }
+  .topbar .account { margin-top: auto; flex-wrap: wrap; order: 3; }
+  .topbar .account .user-label { flex: 1 1 100%; min-width: 0; }
+  .topbar .account .btn { flex: 1; text-align: center; }
+  /* Nothing is hidden under a top header any more: sticky tabs and
+     scroll targets stick to the viewport top instead. */
+  .sf-profile-tabs { top: 0; }
+  .reservebox { top: 16px; }
+  .sf-profile-bodygrid .sf-prop-reserve { scroll-margin-top: 16px; }
+  #discover-results { scroll-margin-top: 16px; }
+}
+@media (max-width: 1023px) and (min-width: 761px) {
+  /* Tablet topbar: nav becomes a horizontally scrollable row instead
+     of wrapping labels onto two lines. */
+  .topbar .nav { min-width: 0; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .topbar .nav::-webkit-scrollbar { display: none; }
+  .topbar .nav a { white-space: nowrap; flex: none; }
+  .topbar .user-label { min-width: 0; }
+  .topbar .user-label > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
+}
