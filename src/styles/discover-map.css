@@ -24,13 +24,14 @@
 .sf-interactive-map-frame .stayfinder-property-map{height:100%;min-height:0}
 .sf-interactive-map-frame:fullscreen{height:100%;border-radius:0}
 .sf-interactive-map-frame:fullscreen .stayfinder-property-map{height:100%}
-.sf-price-marker-wrap{background:transparent;border:0}
-.sf-price-marker{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:60px;height:30px;padding:0 11px;border:2px solid #fff;border-radius:999px;background:var(--teal,#0f766e);color:#fff;font:800 12px Manrope,sans-serif;box-shadow:0 6px 16px rgba(9,60,55,.35);white-space:nowrap;transition:transform .18s ease,background .18s ease;cursor:pointer}
-.sf-price-marker:after{content:'';position:absolute;left:50%;bottom:-5px;width:10px;height:10px;transform:translateX(-50%) rotate(45deg);background:inherit;border-right:2px solid #fff;border-bottom:2px solid #fff;border-bottom-right-radius:3px}
-.sf-price-marker.is-unavailable{background:#84928e}
-.sf-price-marker.is-hovered{transform:scale(1.14)}
-.sf-price-marker.is-selected{background:var(--amber,#f5a524);color:#17212b;height:38px;padding:0 14px;font-size:14px;box-shadow:0 12px 26px rgba(120,72,0,.4)}
-.sf-price-marker.is-selected:after{background:var(--amber,#f5a524)}
+.sf-avail-pin-wrap{background:transparent;border:0}
+.sf-avail-pin{--pin:#16A34A;position:relative;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border:2.5px solid #fff;border-radius:50%;background:var(--pin);color:#fff;box-shadow:0 6px 16px rgba(9,40,38,.35);transition:transform .18s ease;cursor:pointer}
+.sf-avail-pin:after{content:'';position:absolute;left:50%;bottom:-6px;width:11px;height:11px;transform:translateX(-50%) rotate(45deg);background:var(--pin);border-radius:2px}
+.sf-avail-pin.level-limited{--pin:#E59A18}
+.sf-avail-pin.level-full{--pin:#DC4545}
+.sf-avail-pin.level-unavailable{--pin:#8B929E}
+.sf-avail-pin.is-hovered{transform:scale(1.15)}
+.sf-avail-pin.is-selected{width:44px;height:44px;box-shadow:0 0 0 3px #17212b,0 12px 24px rgba(9,40,38,.45)}
 .sf-marker-entrant{animation:sf-marker-pop .3s ease both}
 @keyframes sf-marker-pop{0%{transform:scale(.5);opacity:0}60%{transform:scale(1.12);opacity:1}100%{transform:scale(1);opacity:1}}
 .sf-cluster-wrap{background:transparent;border:0}
@@ -60,9 +61,11 @@
 .sf-map-legend{position:absolute;z-index:500;right:14px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px 13px;align-items:center;border-radius:11px;padding:8px 12px;background:rgba(255,255,255,.92);color:#3c4c48;font-size:11px;font-weight:700;box-shadow:0 4px 14px rgba(18,44,43,.16)}
 .sf-map-legend span{display:inline-flex;align-items:center;gap:5px}
 .sf-legend-dot{width:11px;height:11px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgba(18,44,43,.35)}
-.sf-legend-dot.is-available{background:var(--teal,#0f766e)}
-.sf-legend-dot.is-unavailable{background:#84928e}
-.sf-legend-dot.is-selected{background:var(--amber,#f5a524)}
+.sf-legend-dot.is-available{background:#16A34A}
+.sf-legend-dot.is-limited{background:#E59A18}
+.sf-legend-dot.is-full{background:#DC4545}
+.sf-legend-dot.is-unavailable{background:#8B929E}
+.sf-legend-dot.is-selected-ring{background:#fff;box-shadow:0 0 0 2px #17212b}
 .sf-selected-preview{display:grid;gap:10px;margin-bottom:12px;padding:12px;border:1px solid var(--teal,#0f766e);border-radius:16px;background:var(--teal-soft,#e8f5f3)}
 .sf-selected-preview-media{position:relative;height:120px;border-radius:11px;overflow:hidden;background:#dcebe6}
 .sf-selected-preview-media img{width:100%;height:100%;object-fit:cover}
@@ -141,4 +144,4 @@
 }
 @media(max-width:900px){.sf-filter-row-2{grid-template-columns:1fr}}
 @media(max-width:600px){.sf-interactive-map-frame{height:360px}.sf-skeleton-map{height:360px}.sf-filter-grid-extra{grid-template-columns:1fr}.sf-selected-preview-media{height:100px}.sf-map-legend{display:none}}
-@media(prefers-reduced-motion:reduce){.sf-price-marker,.sf-marker-entrant,.sf-skeleton-map,.sf-skeleton-card{animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){.sf-avail-pin,.sf-marker-entrant,.sf-skeleton-map,.sf-skeleton-card{animation:none!important;transition:none!important}}

@@ -17,11 +17,11 @@ import 'leaflet.markercluster';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
 import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 import {
+  AVAILABILITY_LEVELS,
   DORSU_ADDRESS,
   DORSU_CENTER,
   DORSU_LABEL,
   boundsEqual,
-  formatDistance,
   formatPeso,
   hasValidCoordinates,
   isInsideBounds,
@@ -51,26 +51,30 @@ function moveMap(map, latlng, zoom) {
   else map.flyTo(latlng, zoom, { duration: 0.8 });
 }
 
-function priceLabel(property) {
-  return property.lowestPrice ? formatPeso(property.lowestPrice) : 'No price';
+function availabilityLevelOf(property) {
+  if (AVAILABILITY_LEVELS[property.availabilityLevel]) return property.availabilityLevel;
+  if (property.availabilityStatus === 'available') return 'available';
+  if (property.availabilityStatus === 'unavailable') return 'full';
+  return 'unavailable';
 }
 
-function priceMarkerIcon(property, { selected = false, hovered = false, entrant = false } = {}) {
-  const label = priceLabel(property);
-  const width = Math.min(96, Math.max(60, label.length * 7.5 + 26));
-  const height = selected ? 38 : 30;
+const HOUSE_SVG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 21v-6h6v6"/></svg>';
+
+function availabilityMarkerIcon(property, { selected = false, hovered = false, entrant = false } = {}) {
+  const level = availabilityLevelOf(property);
+  const size = selected ? 44 : hovered ? 38 : 34;
   const classes = [
-    'sf-price-marker',
-    property.availabilityStatus === 'unavailable' ? 'is-unavailable' : '',
+    'sf-avail-pin',
+    `level-${level}`,
     hovered ? 'is-hovered' : '',
     selected ? 'is-selected' : '',
     entrant ? 'sf-marker-entrant' : '',
   ].filter(Boolean).join(' ');
   return L.divIcon({
-    className: 'sf-price-marker-wrap',
-    html: `<span class="${classes}">${label}</span>`,
-    iconSize: [width, height],
-    iconAnchor: [width / 2, height],
+    className: 'sf-avail-pin-wrap',
+    html: `<span class="${classes}">${HOUSE_SVG}</span>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
   });
 }
 
@@ -80,8 +84,11 @@ function createTooltip(property) {
   const name = document.createElement('strong');
   name.textContent = property.house_name || 'Boarding house';
   const detail = document.createElement('span');
-  const dist = property.distanceKm != null ? ` · ${formatDistance(property.distanceKm)} from DOrSU` : '';
-  detail.textContent = `${priceLabel(property)}${dist}`;
+  const levelLabel = AVAILABILITY_LEVELS[availabilityLevelOf(property)].label;
+  const parts = [levelLabel];
+  if (property.availableUnits > 0) parts.push(`${property.availableUnits} available`);
+  if (property.lowestPrice) parts.push(`${formatPeso(property.lowestPrice)}/mo`);
+  detail.textContent = parts.join(' · ');
   box.append(name, detail);
   return box;
 }
@@ -282,7 +289,7 @@ export default function InteractivePropertyMap({
 
     const mappable = properties.filter(hasValidCoordinates);
     const signature = mappable
-      .map((p) => `${p.id}:${p.latitude},${p.longitude}:${p.lowestPrice}:${p.availabilityStatus}`)
+      .map((p) => `${p.id}:${p.latitude},${p.longitude}:${p.lowestPrice}:${p.availabilityLevel}:${p.availableUnits}`)
       .join('|');
     if (signature === builtSignatureRef.current) return;
 
@@ -294,7 +301,7 @@ export default function InteractivePropertyMap({
 
     mappable.forEach((property) => {
       const marker = L.marker([Number(property.latitude), Number(property.longitude)], {
-        icon: priceMarkerIcon(property, {
+        icon: availabilityMarkerIcon(property, {
           selected: property.id === selectedRef.current,
           hovered: property.id === hoveredRef.current,
           entrant: entrantIds.has(property.id),
@@ -319,7 +326,7 @@ export default function InteractivePropertyMap({
         if (!el || el.dataset.sfBound) return;
         el.dataset.sfBound = '1';
         el.setAttribute('role', 'button');
-        el.setAttribute('aria-label', `${property.house_name || 'Boarding house'}, ${priceLabel(property)}. Press Enter to preview.`);
+        el.setAttribute('aria-label', `${property.house_name || 'Boarding house'}, ${AVAILABILITY_LEVELS[availabilityLevelOf(property)].label}. Press Enter to preview.`);
         el.addEventListener('keydown', (event) => {
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
@@ -353,7 +360,7 @@ export default function InteractivePropertyMap({
       const marker = markersRef.current.get(id);
       const property = propertyByIdRef.current.get(id);
       if (!marker || !property) return;
-      marker.setIcon(priceMarkerIcon(property, {
+      marker.setIcon(availabilityMarkerIcon(property, {
         selected: id === selectedId,
         hovered: id === hoveredId,
       }));
@@ -577,8 +584,10 @@ export default function InteractivePropertyMap({
 
       <div className="sf-map-legend" aria-label="Map legend">
         <span><i className="sf-legend-dot is-available" />Available</span>
-        <span><i className="sf-legend-dot is-unavailable" />Full</span>
-        <span><i className="sf-legend-dot is-selected" />Selected</span>
+        <span><i className="sf-legend-dot is-limited" />Limited</span>
+        <span><i className="sf-legend-dot is-full" />Fully occupied</span>
+        <span><i className="sf-legend-dot is-unavailable" />Unavailable</span>
+        <span><i className="sf-legend-dot is-selected-ring" />Selected</span>
         <span><GraduationCap size={13} aria-hidden="true" />DOrSU</span>
       </div>
 
