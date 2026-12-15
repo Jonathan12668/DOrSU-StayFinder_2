@@ -1,29 +1,47 @@
-import { Link, Route, Routes } from 'react-router-dom';
+import { lazy, Suspense } from 'react';
+import { Link, Route, Routes, useLocation } from 'react-router-dom';
 import Layout from './components/Layout';
 import ProtectedRoute from './components/ProtectedRoute';
+import ErrorBoundary from './components/ErrorBoundary';
 import Auth, { ResetPassword } from './pages/Auth';
 import Discover from './pages/Discover';
 import Property from './pages/Property';
-import OwnerAnalytics from './pages/OwnerAnalytics';
 import Notifications from './pages/Notifications';
-import Workspace, { OwnerReservations } from './pages/Workspace';
 import { Favorites, Reservations } from './pages/AccountPages';
 import Account from './pages/Account';
 import OwnerApplication from './pages/OwnerApplication';
-import OwnerApplications from './pages/OwnerApplications';
-// Admin Dashboard (server-enforced: ProtectedRoute + RLS is_admin() + definer RPCs)
-import AdminLayout from './pages/AdminLayout';
-import AdminOverview from './pages/AdminOverview';
-import AdminListings from './pages/AdminListings';
-import AdminUsers from './pages/AdminUsers';
-import AdminReservations from './pages/AdminReservations';
-import AdminReports from './pages/AdminReports';
-import AdminSettings from './pages/AdminSettings';
-import AdminAuditLog from './pages/AdminAuditLog';
-import AdminActivityLog from './pages/AdminActivityLog';
+
+// Lazy-loaded heavy/secondary surfaces (audit F-09): the signed-out landing
+// path only downloads Discover + Property; admin and owner workspaces load
+// on demand. Server enforcement is unchanged (ProtectedRoute + RLS/RPCs).
+const Workspace = lazy(() => import('./pages/Workspace'));
+const OwnerReservations = lazy(() => import('./pages/Workspace').then(m => ({ default: m.OwnerReservations })));
+const OwnerAnalytics = lazy(() => import('./pages/OwnerAnalytics'));
+const OwnerApplications = lazy(() => import('./pages/OwnerApplications'));
+const AdminLayout = lazy(() => import('./pages/AdminLayout'));
+const AdminOverview = lazy(() => import('./pages/AdminOverview'));
+const AdminListings = lazy(() => import('./pages/AdminListings'));
+const AdminUsers = lazy(() => import('./pages/AdminUsers'));
+const AdminReservations = lazy(() => import('./pages/AdminReservations'));
+const AdminReports = lazy(() => import('./pages/AdminReports'));
+const AdminSettings = lazy(() => import('./pages/AdminSettings'));
+const AdminAuditLog = lazy(() => import('./pages/AdminAuditLog'));
+const AdminActivityLog = lazy(() => import('./pages/AdminActivityLog'));
+
+function RouteBoundary({ children }) {
+  const location = useLocation();
+  return (
+    <ErrorBoundary resetKey={location.pathname}>
+      <Suspense fallback={<div className="state" role="status">Loading…</div>}>
+        {children}
+      </Suspense>
+    </ErrorBoundary>
+  );
+}
 
 export default function App() {
   return (
+    <RouteBoundary>
     <Routes>
       {/* Admin console: standalone shell (own sidebar/topbar), admin role only */}
       <Route path="/admin" element={<ProtectedRoute roles={['admin']}><AdminLayout /></ProtectedRoute>}>
@@ -54,5 +72,6 @@ export default function App() {
         <Route path="*" element={<section className="section"><h1>Page not found</h1><Link className="btn primary" to="/">Return home</Link></section>} />
       </Route>
     </Routes>
+    </RouteBoundary>
   );
 }
