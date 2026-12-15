@@ -239,3 +239,13 @@
 /* Feed cards select on body click (links/buttons keep their own actions) */
 .sf-feed-card{cursor:pointer}
 .sf-feed-card a,.sf-feed-card button{cursor:pointer}
+
+/* ===== Owner avatar editor (Workspace Edit listing) ===== */
+.sf-avatar-editor{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.sf-avatar-editor-preview{width:72px;height:72px;flex:0 0 72px;border-radius:50%;object-fit:cover;border:2px solid var(--line)}
+.sf-avatar-editor-fallback{display:grid;place-items:center;background:var(--teal);color:#fff;font:800 22px Manrope,sans-serif}
+.sf-avatar-editor-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sf-avatar-editor-actions small{color:var(--muted);font-size:.8rem}
+.sf-avatar-upload-btn{position:relative;min-height:44px}
+.sf-avatar-upload-btn:focus-within{outline:2px solid var(--teal);outline-offset:2px}
+.sf-avatar-input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}

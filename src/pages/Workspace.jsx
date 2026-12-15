@@ -29,7 +29,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useConfirm } from '../components/ConfirmDialog';
 import Notice from '../components/Notice';
 import { ownerTotals, roomAvailability } from '../lib/analytics';
-import { DORSU_CENTER, formatDistance, hasValidCoordinates, haversineKm, parseCoordinatePair } from '../lib/map';
+import { DORSU_CENTER, formatDistance, hasValidCoordinates, haversineKm, initialsFor, parseCoordinatePair } from '../lib/map';
 import '../styles/discover-map.css';
 
 const MATI_CENTER = [6.9547, 126.2166];
@@ -407,6 +407,7 @@ function AddListing({ onClose, onCreated }) {
 }
 
 function EditListing({ property, onClose, onUpdated }) {
+  const { user } = useAuth();
   const [form, setForm] = useState({
     houseName: property.house_name || '',
     description: property.description || '',
@@ -422,10 +423,56 @@ function EditListing({ property, onClose, onUpdated }) {
     hasValidCoordinates(property) ? [Number(property.latitude), Number(property.longitude)] : null
   );
   const [locationPickerOpen, setLocationPickerOpen] = useState(false);
+  const [avatarFile, setAvatarFile] = useState(null);
+  const [avatarPreview, setAvatarPreview] = useState(property.avatar_url || '');
+  const [avatarError, setAvatarError] = useState('');
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
   function updateForm(event) {
     const { name, value } = event.target;
     setForm(current => ({ ...current, [name]: value }));
+  }
+
+  function handleAvatarChange(event) {
+    const file = event.target.files?.[0];
+    setAvatarError('');
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setAvatarError('Profile picture must be a JPG, PNG or WebP image.');
+      event.target.value = '';
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setAvatarError('Profile picture must be 2 MB or smaller.');
+      event.target.value = '';
+      return;
+    }
+    if (avatarPreview.startsWith('blob:')) URL.revokeObjectURL(avatarPreview);
+    setAvatarFile(file);
+    setAvatarPreview(URL.createObjectURL(file));
+  }
+
+  function clearAvatar() {
+    if (avatarPreview.startsWith('blob:')) URL.revokeObjectURL(avatarPreview);
+    setAvatarFile(null);
+    setAvatarPreview('');
+    setAvatarError('');
+  }
+
+  async function uploadAvatar() {
+    if (!avatarFile) return null;
+    if (!user) throw new Error('Profile picture: please sign in again before uploading.');
+    const byType = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+    const ext = byType[avatarFile.type] || 'jpg';
+    const path = `${user.id}/${property.id}-${Date.now()}.${ext}`;
+    const { error: uploadError } = await supabase.storage
+      .from('house-avatars')
+      .upload(path, avatarFile, { contentType: avatarFile.type, upsert: true });
+    if (uploadError) {
+      throw new Error(`Profile picture could not be uploaded (${uploadError.message}). Run supabase/house_avatar_migration.sql, then try again.`);
+    }
+    const { data } = supabase.storage.from('house-avatars').getPublicUrl(path);
+    return data.publicUrl;
   }
 
   async function submit(event) {
@@ -445,6 +492,19 @@ function EditListing({ property, onClose, onUpdated }) {
       };
       if (['active', 'hidden'].includes(property.listing_status)) {
         payload.listing_status = form.listingStatus;
+      }
+      // Avatar column is only touched when the owner picks/removes a
+      // picture, so saving keeps working on projects where
+      // house_avatar_migration.sql has not been run yet.
+      if (avatarFile) {
+        setUploadingAvatar(true);
+        try {
+          payload.avatar_url = await uploadAvatar();
+        } finally {
+          setUploadingAvatar(false);
+        }
+      } else if (!avatarPreview && property.avatar_url) {
+        payload.avatar_url = null;
       }
       if (locationPoint) {
         payload.latitude = locationPoint[0];
@@ -521,6 +581,35 @@ function EditListing({ property, onClose, onUpdated }) {
             Description
             <textarea name="description" value={form.description} onChange={updateForm} rows={4} maxLength={5000} />
           </label>
+        </div>
+
+        <div className="sf-owner-room-heading">
+          <b>Profile picture</b>
+          <small>Shown beside your house name on the landing page, profile row and feed. Square images work best.</small>
+        </div>
+        <div className="sf-avatar-editor">
+          {avatarPreview ? (
+            <img className="sf-avatar-editor-preview" src={avatarPreview} alt="Boarding house profile picture preview" />
+          ) : (
+            <span className="sf-avatar-editor-preview sf-avatar-editor-fallback" aria-hidden="true">{initialsFor(property.house_name)}</span>
+          )}
+          <div className="sf-avatar-editor-actions">
+            <label className="btn ghost sf-avatar-upload-btn">
+              Upload picture
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sf-avatar-input"
+                aria-label="Upload boarding house profile picture"
+                onChange={handleAvatarChange}
+              />
+            </label>
+            {(avatarPreview || avatarFile) && (
+              <button className="btn ghost" type="button" onClick={clearAvatar} disabled={saving}>Remove</button>
+            )}
+            <small>{uploadingAvatar ? 'Uploading on save…' : 'JPG, PNG or WebP, up to 2 MB.'}</small>
+          </div>
+          {avatarError && <p className="sf-location-message" role="alert">{avatarError}</p>}
         </div>
 
         <div className="sf-owner-room-heading">
