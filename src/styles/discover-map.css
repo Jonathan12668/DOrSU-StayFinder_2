@@ -154,3 +154,16 @@
   .sf-landing-map-wrap .sf-selected-preview{left:10px;right:10px;bottom:10px;width:auto;max-height:62%}
   .sf-landing-map-wrap .discover-map-notice{left:10px;right:10px;bottom:10px}
 }
+
+/* ===== Landing map preview overlay (avatar + availability status) ===== */
+.sf-preview-avatar{width:48px;height:48px;flex:0 0 48px;border-radius:50%;object-fit:cover;border:2px solid var(--line)}
+.sf-preview-avatar-fallback{display:grid;place-items:center;background:var(--teal);color:#fff;font:800 16px Manrope,sans-serif}
+.sf-selected-preview-head{align-items:center}
+.sf-preview-head-text{display:grid;gap:2px;min-width:0;flex:1}
+.sf-preview-head-text span{color:var(--muted);font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sf-preview-status.level-available{background:#DCF2E3;color:#14632F}
+.sf-preview-status.level-limited{background:#FBEED3;color:#8A5A00}
+.sf-preview-status.level-full{background:#FADFE0;color:#8F1D22}
+.sf-preview-status.level-unavailable{background:#E9EDF1;color:#55606B}
+.sf-selected-preview-close{min-width:44px;min-height:44px}
+@media(max-width:600px){.sf-selected-preview-media{display:none}}

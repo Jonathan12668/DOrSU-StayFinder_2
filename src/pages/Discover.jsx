@@ -17,10 +17,12 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { assertPageSession } from '../lib/sessionGuard';
 import {
+  AVAILABILITY_LEVELS,
   enrichProperty,
   formatDistance,
   formatPeso,
   hasValidCoordinates,
+  initialsFor,
   isInsideBounds,
   routeToDorsuUrl,
 } from '../lib/map';
@@ -72,6 +74,10 @@ function SelectedPreview({ property, isRenter, isFavorite, onToggleFavorite, onC
       ? `${formatPeso(property.lowestPrice)} – ${formatPeso(property.highestPrice)}`
       : formatPeso(property.lowestPrice))
     : 'Price on request';
+  const level = AVAILABILITY_LEVELS[property.availabilityLevel] ? property.availabilityLevel : 'unavailable';
+  const statusText = level === 'available' || level === 'limited'
+    ? `${property.availableUnits} unit${property.availableUnits === 1 ? '' : 's'} available`
+    : AVAILABILITY_LEVELS[level].label;
   return (
     <article className="sf-selected-preview" aria-live="polite" aria-label={`Preview for ${property.house_name}`}>
       <div className="sf-selected-preview-media">
@@ -80,7 +86,15 @@ function SelectedPreview({ property, isRenter, isFavorite, onToggleFavorite, onC
           : <div className="photo-placeholder">⌂</div>}
       </div>
       <div className="sf-selected-preview-head">
-        <h4>{property.house_name}</h4>
+        {property.avatar_url ? (
+          <img className="sf-preview-avatar" src={property.avatar_url} alt="" loading="lazy" />
+        ) : (
+          <span className="sf-preview-avatar sf-preview-avatar-fallback" aria-hidden="true">{initialsFor(property.house_name)}</span>
+        )}
+        <div className="sf-preview-head-text">
+          <h4>{property.house_name}</h4>
+          <span>{property.barangay || property.address || 'Mati, Davao Oriental'}</span>
+        </div>
         <button type="button" className="sf-selected-preview-close" onClick={onClose} aria-label="Close preview">
           <X size={16} aria-hidden="true" />
         </button>
@@ -94,18 +108,9 @@ function SelectedPreview({ property, isRenter, isFavorite, onToggleFavorite, onC
             {property.ratingAverage.toFixed(1)} ({property.ratingCount} review{property.ratingCount === 1 ? '' : 's'})
           </span>
         )}
-        <span>
-          {property.hasCoordinates
-            ? `${formatDistance(property.distanceKm)} from DOrSU (straight line)`
-            : 'Location not set'}
-        </span>
       </div>
       <div className="sf-preview-badges">
-        <span className={`is-${property.availabilityStatus}`}>
-          {property.availabilityStatus === 'available'
-            ? `${property.availableUnits} unit${property.availableUnits === 1 ? '' : 's'} available`
-            : property.availabilityStatus === 'unavailable' ? 'Fully occupied' : 'Availability on property page'}
-        </span>
+        <span className={`sf-preview-status level-${level}`}>{statusText}</span>
         {!property.hasCoordinates && <span className="is-unknown">Location not set</span>}
       </div>
       <div className="sf-selected-preview-actions">
