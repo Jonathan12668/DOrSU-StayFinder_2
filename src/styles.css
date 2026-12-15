@@ -1424,3 +1424,19 @@ input[type="checkbox"],input[type="radio"]{min-height:auto;width:20px;height:20p
   .sf-confirm-actions{flex-direction:column-reverse}
   .sf-confirm-btn{width:100%;padding:13px 18px}
 }
+
+/* ===== Landing header search (landing page only) ===== */
+.landing-search{display:flex;align-items:center;gap:4px;flex:0 1 300px;min-width:150px;height:44px;padding:0 5px 0 13px;border:1.5px solid var(--line);border-radius:999px;background:var(--surface);color:var(--muted);transition:border-color .18s,box-shadow .18s}
+.landing-search:focus-within{border-color:var(--teal);box-shadow:0 0 0 3px var(--teal-soft)}
+.landing-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--ink);font-size:.95rem}
+.landing-search input::placeholder{color:var(--muted)}
+.landing-search-clear,.landing-search-submit{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;flex:0 0 auto;border:0;border-radius:50%;background:transparent;color:var(--muted);cursor:pointer;transition:background .18s,color .18s}
+.landing-search-clear:hover{background:var(--teal-soft);color:var(--ink)}
+.landing-search-submit{background:var(--teal);color:#fff}
+.landing-search-submit:hover{background:var(--teal-dark)}
+.landing-search-clear:focus-visible,.landing-search-submit:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+@media(max-width:1120px){.landing-search{flex-basis:210px}}
+@media(max-width:760px){
+  .landing-header{flex-wrap:wrap;row-gap:10px}
+  .landing-header .landing-search{order:3;flex:1 1 100%}
+}
