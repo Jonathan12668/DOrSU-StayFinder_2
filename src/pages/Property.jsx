@@ -676,16 +676,6 @@ export default function Property() {
         </aside>
       </div>
 
-      {/* Mobile reservation bar */}
-      <div className={`sf-prop-mobile-bar${viewerIndex !== null || showRatePopup ? ' sf-prop-mobile-bar-hidden' : ''}`}>
-        <div className="sf-prop-mobile-bar-price">
-          {lowestPrice !== null ? <><strong>{money(lowestPrice)}</strong><small>from / unit</small></> : <strong>See rooms</strong>}
-        </div>
-        <a className="btn primary sf-prop-mobile-bar-btn" href="#sf-prop-reserve" onClick={e => { e.preventDefault(); document.querySelector('.sf-prop-reserve')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}>
-          Request
-        </a>
-      </div>
-
       {viewerIndex !== null && gallery.length > 0 && (
         <PhotoViewer
           photos={gallery}
