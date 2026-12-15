@@ -27,8 +27,9 @@ Apply only the files whose objects are not already in your project, in this orde
 17. `property_photos_storage_migration.sql` — public `property-photos` bucket (≤5 MB) with owner-of-house upload/update/delete policies, used by the owner photo manager.
 18. `performance_indexes_migration.sql` — adds missing FK indexes (`reviews.house_id`, `house_photos(house_id,sort_order)`, `payments.reservation_id`, `tenant_occupancies.room_id`, `house_amenities.amenity_id`). Idempotent.
 19. `admin_analytics_rpc_migration.sql` — `admin_daily_stats(p_days)` SECURITY DEFINER aggregation for admin charts (re-checks `is_admin()` server-side). The frontend falls back to per-row fetches until this is applied.
+20. `reservation_duplicate_guard_migration.sql` — partial unique index `reservations_renter_room_active_idx` (one active — pending/approved/awaiting_payment/confirmed — request per renter per room; rejects duplicates server-side incl. API calls), plus the corrected owner new-request notification trigger (section 4a of #12 with the `h.name` → `h.house_name` fix). Run the duplicate pre-check query in the file first and resolve any existing duplicate pairs via the Owner Workspace before applying.
 
-Run 14–19 after 13, in order. All are idempotent or additive; re-running is safe.
+Run 14–20 after 13, in order. All are idempotent or additive; re-running is safe.
 
 ### Applied status (as of the December 2026 remediation audit)
 
@@ -36,6 +37,7 @@ Verified against the live project (`bvtdkbsemeqvsydgbyli`) with anonymous probes
 
 - **Not yet applied live:** `house_avatar_migration.sql` (`boarding_houses.avatar_url` returned 42703), `landing_read_permissions_migration.sql` (13 tables returned 42501 for anon), and files 16–19 above. Until they are run in the SQL Editor, the landing page shows a friendly error instead of listings and suspended accounts are only blocked in the UI.
 - To apply: Supabase Dashboard → SQL Editor → paste each file in order → Run. Then reload the app (hard refresh) and confirm the listing feed loads.
+- **Pending (verified by E2E on the QA property, December 2026):** `reservation_duplicate_guard_migration.sql` (#20) is not yet applied — duplicate active requests are currently possible server-side (e.g. three legacy QA pendings for one renter + room), and the owner new-request bell notification does not fire (trigger absent; #20 recreates it corrected). Also observed live: My Reservations → Cancel request fails with the mapped "server is missing something" message, consistent with `renter_cancel_migration.sql` (#7, `cancel_reservation` RPC) not being applied yet.
 
 ### Schema files (F-03 canonicalization)
 
