@@ -9,6 +9,8 @@ import {
   X,
   Navigation,
   House,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import InteractivePropertyMap from '../components/InteractivePropertyMap';
 import '../styles/discover-map.css';
@@ -180,6 +182,8 @@ export default function Discover() {
   const [focusRequest, setFocusRequest] = useState(null);
   const [mapView, setMapView] = useState(initialMapView);
   const initialFocusSentRef = useRef(false);
+  const profileRowRef = useRef(null);
+  const profileItemRefs = useRef({});
 
   const [favoriteIds, setFavoriteIds] = useState(() => new Set());
   const [mapToast, setMapToast] = useState('');
@@ -388,6 +392,18 @@ export default function Discover() {
   const propertiesWithoutCoordinates = enriched.filter((p) => !p.hasCoordinates).length;
   const selectedProperty = filtered.find((p) => p.id === selectedId) || null;
 
+  // Keep the profile row in sync: selecting from the map or feed scrolls
+  // the matching house into view in the row.
+  useEffect(() => {
+    if (!selectedId) return;
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    profileItemRefs.current[selectedId]?.scrollIntoView({
+      behavior: reduceMotion ? 'auto' : 'smooth',
+      inline: 'center',
+      block: 'nearest',
+    });
+  }, [selectedId]);
+
   // Restore a selected property from a shared URL once data arrives.
   useEffect(() => {
     if (initialFocusSentRef.current || loading || !initialSelected) return;
@@ -401,6 +417,18 @@ export default function Discover() {
   function selectProperty(id) {
     setSelectedId(id);
     setFocusRequest({ id, nonce: Date.now() });
+  }
+
+  function toggleSelected(id) {
+    if (id === selectedId) setSelectedId(null);
+    else selectProperty(id);
+  }
+
+  function scrollProfileRow(direction) {
+    const row = profileRowRef.current;
+    if (!row) return;
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    row.scrollBy({ left: direction * Math.round(row.clientWidth * 0.8), behavior: reduceMotion ? 'auto' : 'smooth' });
   }
 
   function showOnMap(id) {
@@ -575,6 +603,49 @@ export default function Discover() {
                 </div>
               )}
             </div>
+            {filtered.length > 0 && (
+              <section className="sf-profile-row-section" aria-label="Boarding houses">
+                <div className="sf-profile-row-head">
+                  <h3>Boarding houses</h3>
+                  <div className="sf-profile-row-nav">
+                    <button type="button" onClick={() => scrollProfileRow(-1)} aria-label="Scroll boarding houses left">
+                      <ChevronLeft size={19} aria-hidden="true" />
+                    </button>
+                    <button type="button" onClick={() => scrollProfileRow(1)} aria-label="Scroll boarding houses right">
+                      <ChevronRight size={19} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+                <div className="sf-profile-row" ref={profileRowRef}>
+                  {filtered.map((property) => {
+                    const isSelected = property.id === selectedId;
+                    const levelLabel = AVAILABILITY_LEVELS[property.availabilityLevel]?.label || 'Unavailable';
+                    return (
+                      <button
+                        type="button"
+                        key={property.id}
+                        ref={(el) => { profileItemRefs.current[property.id] = el; }}
+                        className={`sf-profile-item level-${property.availabilityLevel}${isSelected ? ' is-selected' : ''}`}
+                        aria-pressed={isSelected}
+                        aria-label={`${property.house_name}, ${levelLabel}${isSelected ? ', selected' : ''}`}
+                        onClick={() => toggleSelected(property.id)}
+                        onMouseEnter={() => setHoveredId(property.id)}
+                        onMouseLeave={() => setHoveredId(null)}
+                        onFocus={() => setHoveredId(property.id)}
+                        onBlur={() => setHoveredId(null)}
+                      >
+                        {property.avatar_url ? (
+                          <img className="sf-profile-avatar" src={property.avatar_url} alt="" loading="lazy" />
+                        ) : (
+                          <span className="sf-profile-avatar sf-profile-avatar-fallback" aria-hidden="true">{initialsFor(property.house_name)}</span>
+                        )}
+                        <span className="sf-profile-name">{property.house_name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
             {rows.length === 0 ? (
               <div className="empty">
                 <div className="emptyicon">⌂</div>
