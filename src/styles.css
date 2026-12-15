@@ -1958,7 +1958,7 @@ button.sf-mosaic-tile:focus-visible { outline: 2px solid var(--focus-ring); outl
   white-space: nowrap;
 }
 .sf-profile-tab:hover { color: var(--text); }
-.sf-profile-tab.is-active { color: var(--brand-green-strong); border-bottom-color: var(--primary); }
+.sf-profile-tab.is-active { color: var(--brand-green-text); border-bottom-color: var(--primary); }
 .sf-profile-tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; border-radius: 8px; }
 
 .sf-info-card {
@@ -2033,7 +2033,8 @@ button.sf-mosaic-tile:focus-visible { outline: 2px solid var(--focus-ring); outl
   gap: 24px;
   align-items: start;
 }
-.sf-profile-left { grid-column: 1; grid-row: 1; display: grid; gap: 16px; align-content: start; min-width: 0; }
+.sf-profile-left { grid-column: 1; grid-row: 1; display: grid; gap: 16px; align-content: start; min-width: 0; overflow-wrap: anywhere; }
+.sf-profile-left > * { min-width: 0; }
 .sf-profile-bodygrid .detail-main { grid-column: 2; grid-row: 2; min-width: 0; }
 .sf-profile-bodygrid .sf-prop-reserve { grid-column: 2; grid-row: 1; position: static; height: auto; }
 .sf-profile-bodygrid[data-tab="posts"] .detail-main { grid-row: 2; }
