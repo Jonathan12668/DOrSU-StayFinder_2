@@ -1487,3 +1487,42 @@ input[type="checkbox"],input[type="radio"]{min-height:auto;width:20px;height:20p
 
 /* Report actions on property page (F-14) */
 .sf-prop-review-report{display:inline-flex;align-items:center;gap:5px;margin-top:4px;padding:2px 8px;font-size:.82rem}
+
+/* ===== Mobile refinement (≤760px): proportions, header wrap, menu anchoring =====
+   Targets phones/small tablets only; desktop layout is untouched. */
+@media (max-width: 760px) {
+  /* Header may wrap instead of overflowing: account actions stay visible */
+  .topbar { flex-wrap: wrap; height: auto; min-height: 68px; padding-top: 10px; padding-bottom: 10px; row-gap: 8px; }
+  .topbar .account { margin-left: auto; }
+  .topbar .brand { min-width: 0; }
+
+  /* Mobile menu anchors below the full header height (the landing header
+     is taller than 68px, so a fixed top offset overlapped its rows) */
+  .nav { top: 100%; max-height: calc(100dvh - 68px); overflow-y: auto; }
+
+  /* Landing header: search and the filters button share one row */
+  .landing-header .landing-search { flex: 1 1 0; min-width: 0; }
+
+  /* Typography scale: main 24-28px, hero ~26-31px, section 19-21px */
+  .hero h1 { font-size: clamp(26px, 7vw, 31px); line-height: 1.14; }
+  .authvisual h1 { font-size: clamp(25px, 6.2vw, 29px); }
+  .sf-prop-header h1, .detail-heading h1 { font-size: clamp(23px, 5.8vw, 27px); }
+  .sectionhead h1 { font-size: clamp(23px, 5.8vw, 27px); }
+  .profile-page-heading h1 { font-size: clamp(24px, 6vw, 28px); }
+  h1 { font-size: clamp(24px, 6vw, 28px); }
+  .sectionhead h2 { font-size: clamp(19px, 4.8vw, 21px); }
+
+  /* Button/tab groups wrap onto multiple rows instead of scrolling sideways */
+  .sf-owner-nav { flex-wrap: wrap; overflow-x: visible; }
+  .profile-section-nav { flex-wrap: wrap; overflow-x: visible; }
+  .sf-admin-nav { flex-wrap: wrap; overflow-x: visible; }
+
+  /* Compact primary touch targets; roomier small dashboard actions */
+  .sf-prop-mobile-bar-btn { min-height: 46px; }
+  .sf-owner-listing-actions .btn { min-height: 40px; }
+}
+
+@media (max-width: 400px) {
+  .topbar { padding-left: 12px; padding-right: 12px; }
+  .brand small { display: none; }
+}
