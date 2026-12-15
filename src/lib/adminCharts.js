@@ -70,6 +70,59 @@ export function bucketSeries(dates, days, bucket, now = new Date()) {
   return buckets.map(({ start: s, label, count }) => ({ label, count, start: s }));
 }
 
+/**
+ * Same bucketing as bucketSeries, but the input is pre-aggregated daily
+ * counts from the admin_daily_stats RPC: rows are [{ day, count }] where
+ * day is a YYYY-MM-DD date string. Rows outside the window are ignored;
+ * missing days count as zero. Returns [{label, count}] oldest → newest.
+ */
+export function bucketDailyCounts(rows, days, bucket, now = new Date()) {
+  const byDay = new Map();
+  for (const row of rows || []) {
+    const count = Number(row?.count) || 0;
+    if (!row?.day || count <= 0) continue;
+    const d = new Date(`${row.day}T00:00:00`);
+    if (Number.isNaN(d.getTime())) continue;
+    const key = startOfDay(d).getTime();
+    byDay.set(key, (byDay.get(key) || 0) + count);
+  }
+  const countFor = (dayDate) => byDay.get(startOfDay(dayDate).getTime()) || 0;
+  const today = startOfDay(now);
+
+  if (bucket === 'week') {
+    const weekCount = Math.ceil(days / 7);
+    const firstWeekStart = addDays(today, -(weekCount * 7 - 1));
+    const buckets = [];
+    for (let i = 0; i < weekCount; i += 1) {
+      const bucketStart = addDays(firstWeekStart, i * 7);
+      buckets.push({
+        start: bucketStart,
+        label: bucketStart.toLocaleDateString([], { month: 'short', day: 'numeric' }),
+        count: 0,
+      });
+    }
+    for (const [time, count] of byDay) {
+      const day = new Date(time);
+      if (day < firstWeekStart || day > today) continue;
+      const index = Math.floor((day - firstWeekStart) / (7 * 86400000));
+      if (buckets[index]) buckets[index].count += count;
+    }
+    return buckets;
+  }
+
+  const start = addDays(today, -(days - 1));
+  const buckets = [];
+  for (let i = 0; i < days; i += 1) {
+    const day = addDays(start, i);
+    buckets.push({
+      start: day,
+      label: day.toLocaleDateString([], { month: 'short', day: 'numeric' }),
+      count: countFor(day),
+    });
+  }
+  return buckets;
+}
+
 export function csvCell(value) {
   const text = value === null || value === undefined ? '' : String(value);
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;

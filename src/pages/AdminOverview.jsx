@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import Notice from '../components/Notice';
-import { RANGE_OPTIONS, bucketSeries } from '../lib/adminCharts';
+import { RANGE_OPTIONS, bucketDailyCounts, bucketSeries } from '../lib/adminCharts';
 
 function formatDate(value) {
   if (!value) return '—';
@@ -50,6 +50,10 @@ export default function AdminOverview() {
   const [unverified, setUnverified] = useState([]);
   const [signupDates, setSignupDates] = useState([]);
   const [reservationDates, setReservationDates] = useState([]);
+  // Pre-aggregated daily counts from admin_daily_stats RPC (preferred path).
+  // Null until the RPC answers; the legacy created_at fetches remain the
+  // fallback for projects where the migration has not been applied yet.
+  const [dailyStats, setDailyStats] = useState(null);
   const [activity, setActivity] = useState([]);
   const [rangeDays, setRangeDays] = useState(30);
 
@@ -62,10 +66,10 @@ export default function AdminOverview() {
       const since = new Date();
       since.setDate(since.getDate() - 92);
       const sinceIso = since.toISOString();
+      const dailyStatsPromise = supabase.rpc('admin_daily_stats', { p_days: 91 });
       const [
         usersCount, ownersCount, listingsCount, appsCount, reservationsCount, reportsCount,
-        appsRows, unverifiedRows, signupRows, reservationRows,
-        recentUsers, recentListings, recentReservations,
+        appsRows, unverifiedRows, recentUsers, recentListings, recentReservations,
       ] = await Promise.all([
         supabase.from('profiles').select('id', { count: 'exact', head: true }),
         supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'owner'),
@@ -75,13 +79,29 @@ export default function AdminOverview() {
         supabase.from('reports').select('id', { count: 'exact', head: true }).eq('report_status', 'open'),
         supabase.from('owner_applications').select('id,applicant_full_name,created_at').eq('status', 'pending').order('created_at', { ascending: true }).limit(5),
         supabase.from('boarding_houses').select('id,house_name,barangay,created_at,listing_status').eq('location_verified', false).order('created_at', { ascending: true }).limit(5),
-        supabase.from('profiles').select('created_at').gte('created_at', sinceIso).limit(10000),
-        supabase.from('reservations').select('created_at').gte('created_at', sinceIso).limit(10000),
         supabase.from('profiles').select('id,full_name,created_at').order('created_at', { ascending: false }).limit(4),
         supabase.from('boarding_houses').select('id,house_name,created_at').order('created_at', { ascending: false }).limit(4),
         supabase.from('reservations').select('id,status,updated_at,renter_name_snapshot').order('updated_at', { ascending: false }).limit(4),
       ]);
       if (cancelled) return;
+      const rpcResult = await dailyStatsPromise;
+      if (cancelled) return;
+      let signupRows = { data: [], error: null };
+      let reservationRows = { data: [], error: null };
+      if (!rpcResult.error && Array.isArray(rpcResult.data)) {
+        setDailyStats({
+          signups: rpcResult.data.map(r => ({ day: r.day, count: Number(r.signups) || 0 })),
+          reservations: rpcResult.data.map(r => ({ day: r.day, count: Number(r.reservations) || 0 })),
+        });
+      } else {
+        // Migration not applied yet (or RPC failed): legacy per-row fetch.
+        setDailyStats(null);
+        [signupRows, reservationRows] = await Promise.all([
+          supabase.from('profiles').select('created_at').gte('created_at', sinceIso).limit(10000),
+          supabase.from('reservations').select('created_at').gte('created_at', sinceIso).limit(10000),
+        ]);
+        if (cancelled) return;
+      }
       const firstError = [usersCount, ownersCount, listingsCount, appsCount, reservationsCount, reportsCount,
         appsRows, unverifiedRows, signupRows, reservationRows].find(r => r.error);
       if (firstError) setError(firstError.error.message);
@@ -110,12 +130,16 @@ export default function AdminOverview() {
 
   const range = RANGE_OPTIONS.find(o => o.days === rangeDays) || RANGE_OPTIONS[1];
   const signupSeries = useMemo(
-    () => bucketSeries(signupDates, range.days, range.bucket),
-    [signupDates, range],
+    () => (dailyStats
+      ? bucketDailyCounts(dailyStats.signups, range.days, range.bucket)
+      : bucketSeries(signupDates, range.days, range.bucket)),
+    [dailyStats, signupDates, range],
   );
   const reservationSeries = useMemo(
-    () => bucketSeries(reservationDates, range.days, range.bucket),
-    [reservationDates, range],
+    () => (dailyStats
+      ? bucketDailyCounts(dailyStats.reservations, range.days, range.bucket)
+      : bucketSeries(reservationDates, range.days, range.bucket)),
+    [dailyStats, reservationDates, range],
   );
 
   const cards = [
