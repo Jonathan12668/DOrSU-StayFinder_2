@@ -100,4 +100,22 @@ See `docs/decisions-needed.md` (D-01…D-10). Conservative default applied every
 - **Edge-function deployment + PayMongo secrets** — no live access.
 - **Clean-clone install** — `node_modules` present locally; `npm ci` from scratch not run (network/time). `npm ls` is clean and lockfile matches.
 - **Visual rendering** of every page at every width in this run — prior browser E2E (pre-compaction sessions) covered Discover/Property/Account/Workspace flows; Phase 4 re-check was code-based plus test suite.
+
+## Run log — commits created (all local, nothing pushed)
+
+Safety point: tag + branch `backup-before-cleanup` at `fa88dd8`.
+
+| Commit | What |
+|---|---|
+| `e4ca699` | docs: preserve QA report, mobile plan, qa-evidence (clean tree for safety point) |
+| `145b97e` | Phase 0 feature inventory (`docs/feature-inventory.md`) |
+| `98c5b8b` | Phase 1 report (this file, F-01–F-28) + `docs/decisions-needed.md` |
+| `9e0a1be` | Phase 2 code fixes: dead `reload` state, unused catch bindings (lint 12 → 9 warnings) |
+| `65b975b` | Phase 2 doc fixes: README setup/limitations, DEPLOY branch + migration count, DATA_DICTIONARY authority, stale inventory banner, supabase/README 12a/14a |
+| `e21b1b9` | Phase 3: NEW inactive `expire_scheduler_setup.sql` + `docs/supabase-manual-checklist.md` (migration map, probes, pre-checks, verification queries) |
+| (this commit) | Phase 4 final verification record |
+
+**Phase 4 results:** `npm test` — 18 files, **116 passed**. `npm run lint` — **0 errors, 9 warnings** (6 exhaustive-deps, 3 react-refresh; see D-07). `npm run build` — **passes**. Browser smoke (existing sessions, no data written): Discover at 390px with map pins/feed rendering and no horizontal overflow; Owner Rooms page loads without error banner. Admin console has no live session in this environment — verified by code + unit tests only (marked unverified). No feature from the Phase 0 inventory regressed: Phase 2 touched only dead state, two catch bindings, and documentation.
+
+**Push safety:** `master` is 14+ commits ahead of `origin/master` with no divergence (fast-forward). A normal `git push origin master` is safe **after** you rotate the CARTO key (F-01). Never push `--all`/`--mirror` — local `refs/t3/*` checkpoint refs contain key material and must stay local. Nothing was pushed or deployed in this run.
 - **Whether checkpoint refs were ever pushed** — only local refs inspected; `origin` branches checked (`master` clean). Other remotes unknown.
