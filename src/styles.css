@@ -1491,3 +1491,8 @@ input[type="checkbox"],input[type="radio"]{min-height:auto;width:20px;height:20p
   .ghost { background: #1B2E2B; color: #CFE0DB; }
   .reset-btn { background: #1B2E2B; color: #B9CFC9; }
 }
+
+/* Landing polish: 16px inputs on mobile (prevents iOS focus zoom) */
+@media(max-width:760px){
+  .landing-search input,.landing-filters-field select{font-size:16px}
+}

@@ -263,3 +263,17 @@
   .sf-location-suggestions { background: var(--surface); }
   .sf-location-suggestions button { color: var(--ink); }
 }
+
+/* ===== Landing polish: legend placement, focus rings, contrast, motion ===== */
+.sf-map-legend{left:auto;right:14px;bottom:36px}
+.sf-feed-badge.level-unavailable{background:#66727E}
+.sf-filter-chip button{min-width:44px;min-height:44px}
+.sf-feed-card a:focus-visible,.sf-feed-card button:focus-visible,
+.sf-profile-item:focus-visible,.sf-preview-fav:focus-visible,
+.sf-selected-preview-close:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+@media(max-width:600px){
+  .sf-map-legend{display:flex;right:10px;bottom:34px;max-width:52vw}
+}
+@media(prefers-reduced-motion:reduce){
+  .sf-feed-card,.sf-profile-item,.sf-profile-avatar,.sf-feed-media img{transition:none!important}
+}
