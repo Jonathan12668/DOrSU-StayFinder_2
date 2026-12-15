@@ -235,3 +235,7 @@
   .sf-view-rooms-btn{flex:1 1 100%;margin-left:0}
   .sf-feed-media{aspect-ratio:16/10}
 }
+
+/* Feed cards select on body click (links/buttons keep their own actions) */
+.sf-feed-card{cursor:pointer}
+.sf-feed-card a,.sf-feed-card button{cursor:pointer}

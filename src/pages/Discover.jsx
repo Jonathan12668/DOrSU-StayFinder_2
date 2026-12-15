@@ -675,6 +675,10 @@ export default function Discover() {
                       onMouseLeave={() => setHoveredId(null)}
                       onFocus={() => setHoveredId(property.id)}
                       onBlur={() => setHoveredId(null)}
+                      onClick={(event) => {
+                        if (event.target.closest('a, button')) return;
+                        toggleSelected(property.id);
+                      }}
                     >
                       <header className="sf-feed-card-head">
                         {property.avatar_url ? (
