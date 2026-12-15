@@ -1,4 +1,5 @@
 import { friendlyError } from '../lib/errorMessage';
+import { cssVar } from '../lib/theme';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
@@ -73,7 +74,7 @@ function LocationPicker({ property = null, initialPoint = null, onClose, onSaved
     const map = L.map(mapNode.current, { center: point || MATI_CENTER, zoom: point ? 16 : 14 });
     const baseLayer = L.tileLayer(OSM_TILE_URL, { attribution: OSM_ATTRIBUTION, maxZoom: 19 }).addTo(map);
     baseLayerRef.current = baseLayer;
-    L.circleMarker(DORSU_CENTER, { radius: 8, color: '#fff', weight: 3, fillColor: '#123c38', fillOpacity: 1 })
+    L.circleMarker(DORSU_CENTER, { radius: 8, color: cssVar('--surface-raised', '#FFFFFF'), weight: 3, fillColor: cssVar('--brand-green', '#14532D'), fillOpacity: 1 })
       .addTo(map)
       .bindPopup('DOrSU Main Campus (reference point)');
     map.on('click', event => setPoint([event.latlng.lat, event.latlng.lng]));

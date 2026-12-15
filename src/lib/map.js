@@ -118,14 +118,16 @@ export function ratingSummary(property) {
 }
 
 // Four-state availability used by map markers, profile rings and feed
-// badges. Colors are part of the landing design system; the text label is
-// always shown alongside so meaning never depends on color alone.
+// badges. The theme-aware source of truth is the --map-* tokens in
+// src/styles/tokens.css (used by the pin/legend CSS); these values mirror
+// the light theme for non-CSS consumers. The text label is always shown
+// alongside so meaning never depends on color alone.
 // Threshold decision: 1-2 units remaining = limited, 3+ = available.
 export const AVAILABILITY_LEVELS = {
-  available: { label: 'Available', color: '#16A34A' },
-  limited: { label: 'Limited availability', color: '#E59A18' },
-  full: { label: 'Fully occupied', color: '#DC4545' },
-  unavailable: { label: 'Unavailable', color: '#8B929E' },
+  available: { label: 'Available', color: '#1E7A46' },
+  limited: { label: 'Limited availability', color: '#B57E10' },
+  full: { label: 'Fully occupied', color: '#C93A3A' },
+  unavailable: { label: 'Unavailable', color: '#75808C' },
 };
 
 export const LIMITED_MAX_UNITS = 2;

@@ -29,10 +29,10 @@ import {
   hasValidCoordinates,
   isInsideBounds,
 } from '../lib/map';
+import { THEME_CHANGE_EVENT, cssVar, getCurrentTheme } from '../lib/theme';
 
 function prefersDarkMode() {
-  return typeof window !== 'undefined'
-    && window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+  return getCurrentTheme() === 'dark';
 }
 
 const OSM_TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -43,30 +43,20 @@ if (CARTO_KEY_MISSING) {
   console.warn('[StayFinder] VITE_CARTO_API_KEY is not set. The CARTO basemap needs it — add it to .env.local (see .env.example) and restart the dev server, or to Vercel env vars for production. Falling back to OpenStreetMap tiles meanwhile.');
 }
 
+// The standard basemap follows the app theme (data-theme on <html>, set by
+// the theme toggle / OS preference): CARTO dark raster in dark mode so the
+// map does not glare, voyager raster in light mode. With no CARTO key,
+// fall back to keyless OSM tiles; an on-map diagnostic explains what to set.
+function standardLayer() {
+  if (CARTO_KEY_MISSING) {
+    return { label: 'Standard', url: OSM_TILE_URL, attribution: OSM_ATTRIBUTION };
+  }
+  return prefersDarkMode()
+    ? { label: 'Dark', url: CARTO_DARK_RASTER_BASEMAP_URL, attribution: CARTO_ATTRIBUTION }
+    : { label: 'Standard', url: CARTO_RASTER_BASEMAP_URL, attribution: CARTO_ATTRIBUTION };
+}
+
 const TILE_LAYERS = {
-  // Primary basemap: CARTO raster (voyager), key appended from the
-  // environment (see CARTO_RASTER_BASEMAP_URL in lib/map.js). The default
-  // layer still follows the OS colour scheme: the CARTO dark raster in
-  // dark mode so the landing map does not glare on a dark page. When no
-  // CARTO key is configured, fall back to keyless OSM tiles so the map
-  // still works; an on-map diagnostic explains what to set.
-  standard: CARTO_KEY_MISSING
-    ? {
-      label: 'Standard',
-      url: OSM_TILE_URL,
-      attribution: OSM_ATTRIBUTION,
-    }
-    : prefersDarkMode()
-      ? {
-        label: 'Dark',
-        url: CARTO_DARK_RASTER_BASEMAP_URL,
-        attribution: CARTO_ATTRIBUTION,
-      }
-      : {
-        label: 'Standard',
-        url: CARTO_RASTER_BASEMAP_URL,
-        attribution: CARTO_ATTRIBUTION,
-      },
   satellite: {
     label: 'Satellite',
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
@@ -182,6 +172,33 @@ export default function InteractivePropertyMap({
   const [tileError, setTileError] = useState(false);
   const [pendingArea, setPendingArea] = useState(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [themeTick, setThemeTick] = useState(0);
+  const layerNameRef = useRef(layerName);
+
+  layerNameRef.current = layerName;
+
+  // Re-resolve theme-dependent layers (standard basemap, radius circle)
+  // whenever the app theme toggles. Pin/cluster colors follow the CSS
+  // --map-* tokens automatically.
+  useEffect(() => {
+    const onTheme = () => setThemeTick((t) => t + 1);
+    window.addEventListener(THEME_CHANGE_EVENT, onTheme);
+    return () => window.removeEventListener(THEME_CHANGE_EVENT, onTheme);
+  }, []);
+
+  useEffect(() => {
+    if (themeTick === 0) return;
+    const map = mapRef.current;
+    if (!map || !baseLayerRef.current || layerNameRef.current !== 'standard') return;
+    map.removeLayer(baseLayerRef.current);
+    const std = standardLayer();
+    const layer = L.tileLayer(std.url, { attribution: std.attribution, maxZoom: 19 });
+    layer.on('tileerror', () => setTileError(true));
+    layer.on('tileload', () => setTileError(false));
+    layer.addTo(map);
+    baseLayerRef.current = layer;
+    setTileError(false);
+  }, [themeTick]);
 
   // Keep callback/prop mirrors current for Leaflet event handlers that are
   // bound once inside effects (avoids stale closures without rebinding).
@@ -218,8 +235,9 @@ export default function InteractivePropertyMap({
       worldCopyJump: true,
     });
 
-    const base = L.tileLayer(TILE_LAYERS.standard.url, {
-      attribution: TILE_LAYERS.standard.attribution,
+    const std = standardLayer();
+    const base = L.tileLayer(std.url, {
+      attribution: std.attribution,
       maxZoom: 19,
     });
     base.on('tileerror', () => setTileError(true));
@@ -435,23 +453,25 @@ export default function InteractivePropertyMap({
       radiusCircleRef.current = null;
     }
     if (radiusKm > 0) {
+      const ring = cssVar('--brand-green', prefersDarkMode() ? '#63BD85' : '#14532D');
       radiusCircleRef.current = L.circle(DORSU_CENTER, {
         radius: radiusKm * 1000,
-        color: '#0f766e',
+        color: ring,
         weight: 2,
-        fillColor: '#0f766e',
+        fillColor: ring,
         fillOpacity: 0.08,
       }).addTo(map);
     }
-  }, [radiusKm]);
+  }, [radiusKm, themeTick]);
 
   function switchLayer() {
     const map = mapRef.current;
     if (!map || !baseLayerRef.current) return;
     const next = layerName === 'standard' ? 'satellite' : 'standard';
+    const def = next === 'standard' ? standardLayer() : TILE_LAYERS[next];
     map.removeLayer(baseLayerRef.current);
-    const layer = L.tileLayer(TILE_LAYERS[next].url, {
-      attribution: TILE_LAYERS[next].attribution,
+    const layer = L.tileLayer(def.url, {
+      attribution: def.attribution,
       maxZoom: 19,
     });
     layer.on('tileerror', () => setTileError(true));
@@ -492,9 +512,9 @@ export default function InteractivePropertyMap({
         if (userMarkerRef.current) userMarkerRef.current.remove();
         userMarkerRef.current = L.circleMarker(point, {
           radius: 9,
-          color: '#ffffff',
+          color: cssVar('--surface-raised', '#FFFFFF'),
           weight: 3,
-          fillColor: '#2563eb',
+          fillColor: cssVar('--info', '#3158D8'),
           fillOpacity: 1,
         }).addTo(map).bindPopup('Your current location');
         moveMap(map, point, 15);
@@ -580,10 +600,10 @@ export default function InteractivePropertyMap({
           className="sf-map-control-btn"
           onClick={switchLayer}
           aria-pressed={layerName === 'satellite'}
-          aria-label={`Map layer: ${TILE_LAYERS[layerName].label}. Switch layer.`}
+          aria-label={`Map layer: ${layerName === 'standard' ? standardLayer().label : TILE_LAYERS[layerName].label}. Switch layer.`}
         >
           <Layers size={16} aria-hidden="true" />
-          <span>{TILE_LAYERS[layerName].label}</span>
+          <span>{layerName === 'standard' ? standardLayer().label : TILE_LAYERS[layerName].label}</span>
         </button>
         <button
           type="button"
