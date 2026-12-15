@@ -283,3 +283,13 @@
 @media(max-width:600px){
   .sf-map-legend{top:auto;left:auto;right:10px;bottom:8px;max-width:66vw;gap:4px 9px;padding:6px 9px;font-size:10px}
 }
+
+/* Property photo manager (Workspace EditListing) */
+.sf-photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin:10px 0 14px}
+.sf-photo-card{margin:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
+.sf-photo-card img{display:block;width:100%;height:110px;object-fit:cover}
+.sf-photo-card figcaption{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px;font-size:.8rem;font-weight:600}
+.sf-photo-actions{display:inline-flex;gap:2px}
+.sf-photo-actions .btn{padding:2px 6px;min-height:28px}
+.sf-photo-empty{margin:8px 0 12px;color:var(--muted)}
+.sf-photo-upload-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}

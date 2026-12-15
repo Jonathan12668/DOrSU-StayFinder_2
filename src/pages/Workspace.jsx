@@ -22,6 +22,10 @@ import {
   Wrench,
   Users,
   Layers,
+  ImagePlus,
+  ChevronLeft,
+  ChevronRight,
+  Star,
 } from 'lucide-react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -407,6 +411,193 @@ function AddListing({ onClose, onCreated }) {
   </div>;
 }
 
+// Property photo manager (audit F-08): uploads go to the public
+// `property-photos` bucket at {house_id}/{file}; rows live in house_photos
+// and drive the gallery order on the property page. The first photo by
+// sort_order is the gallery cover; "Set cover" also mirrors the public URL
+// into boarding_houses.cover_image for cards that read that column.
+function photoPublicUrl(imagePath) {
+  if (!imagePath) return '';
+  if (/^https?:\/\//i.test(imagePath)) return imagePath;
+  if (!supabase) return imagePath;
+  const { data } = supabase.storage.from('property-photos').getPublicUrl(imagePath);
+  return data?.publicUrl || imagePath;
+}
+
+function PhotoManager({ property }) {
+  const { confirm } = useConfirm();
+  const [photos, setPhotos] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const fileInputRef = useRef(null);
+
+  async function loadPhotos() {
+    if (!supabase) { setLoading(false); return; }
+    const { data, error: loadError } = await supabase
+      .from('house_photos')
+      .select('id,house_id,image_path,sort_order')
+      .eq('house_id', property.id)
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: true });
+    if (loadError) {
+      setError(friendlyError(loadError, 'Unable to load property photos.'));
+    } else {
+      setPhotos(data || []);
+    }
+    setLoading(false);
+  }
+
+  useEffect(() => { loadPhotos(); }, [property.id]);
+
+  async function handleUpload(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !supabase) return;
+    setError(''); setNotice('');
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setError('Photos must be JPG, PNG or WebP images.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Each photo must be 5 MB or smaller.');
+      return;
+    }
+    setBusyId('upload');
+    try {
+      const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[file.type] || 'jpg';
+      const path = `${property.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const { error: uploadError } = await supabase.storage
+        .from('property-photos')
+        .upload(path, file, { contentType: file.type });
+      if (uploadError) {
+        throw new Error(/bucket not found/i.test(uploadError.message)
+          ? 'Photo storage is not set up yet. Run supabase/property_photos_storage_migration.sql, then try again.'
+          : uploadError.message);
+      }
+      const nextOrder = photos.reduce((max, p) => Math.max(max, p.sort_order || 0), 0) + 1;
+      const { error: insertError } = await supabase
+        .from('house_photos')
+        .insert({ house_id: property.id, image_path: path, sort_order: nextOrder });
+      if (insertError) {
+        await supabase.storage.from('property-photos').remove([path]).catch(() => {});
+        throw insertError;
+      }
+      setNotice('Photo added to the gallery.');
+      await loadPhotos();
+    } catch (err) {
+      setError(friendlyError(err, 'Unable to upload that photo.'));
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  async function persistOrder(nextPhotos) {
+    const updates = nextPhotos.map((p, i) => ({ id: p.id, sort_order: i + 1 }));
+    const { error: updateError } = await supabase
+      .from('house_photos')
+      .upsert(updates, { onConflict: 'id' });
+    if (updateError) throw updateError;
+    setPhotos(nextPhotos.map((p, i) => ({ ...p, sort_order: i + 1 })));
+  }
+
+  async function movePhoto(index, delta) {
+    const target = index + delta;
+    if (target < 0 || target >= photos.length) return;
+    const next = [...photos];
+    [next[index], next[target]] = [next[target], next[index]];
+    setBusyId(photos[index].id);
+    setError('');
+    try { await persistOrder(next); }
+    catch (err) { setError(friendlyError(err, 'Unable to reorder photos.')); await loadPhotos(); }
+    finally { setBusyId(''); }
+  }
+
+  async function setCover(photo) {
+    setBusyId(photo.id);
+    setError(''); setNotice('');
+    try {
+      const url = photoPublicUrl(photo.image_path);
+      const { error: updateError } = await supabase
+        .from('boarding_houses')
+        .update({ cover_image: url })
+        .eq('id', property.id);
+      if (updateError) throw updateError;
+      setNotice('Cover photo updated.');
+      await loadPhotos();
+    } catch (err) {
+      setError(friendlyError(err, 'Unable to set the cover photo.'));
+    } finally { setBusyId(''); }
+  }
+
+  async function deletePhoto(photo) {
+    const ok = await confirm({
+      title: 'Delete this photo?',
+      message: 'The photo will be removed from your property gallery.',
+      confirmLabel: 'Delete photo',
+      danger: true,
+    });
+    if (!ok) return;
+    setBusyId(photo.id);
+    setError(''); setNotice('');
+    try {
+      const { error: deleteError } = await supabase
+        .from('house_photos')
+        .delete()
+        .eq('id', photo.id);
+      if (deleteError) throw deleteError;
+      if (!/^https?:\/\//i.test(photo.image_path)) {
+        await supabase.storage.from('property-photos').remove([photo.image_path]).catch(() => {});
+      }
+      setNotice('Photo deleted.');
+      await loadPhotos();
+    } catch (err) {
+      setError(friendlyError(err, 'Unable to delete that photo.'));
+    } finally { setBusyId(''); }
+  }
+
+  return (
+    <section aria-label="Property photos">
+      <div className="sf-owner-room-heading">
+        <b>Property photos</b>
+        <small>Shown in the gallery on your property page, in order. The first photo is the gallery cover.</small>
+      </div>
+      {error && <p className="sf-location-message" role="alert">{error}</p>}
+      {notice && <p className="sf-location-message" role="status">{notice}</p>}
+      {loading ? (
+        <p>Loading photos…</p>
+      ) : photos.length === 0 ? (
+        <p className="sf-photo-empty">No photos yet. Add photos of the rooms, common areas and exterior.</p>
+      ) : (
+        <div className="sf-photo-grid">
+          {photos.map((photo, index) => (
+            <figure key={photo.id} className="sf-photo-card">
+              <img src={photoPublicUrl(photo.image_path)} alt={`Property photo ${index + 1}`} loading="lazy" />
+              <figcaption>
+                <span>{index === 0 ? 'Cover' : `Photo ${index + 1}`}</span>
+                <span className="sf-photo-actions">
+                  <button type="button" className="btn ghost" disabled={busyId === photo.id || index === 0} onClick={() => movePhoto(index, -1)} aria-label="Move photo earlier"><ChevronLeft size={15} /></button>
+                  <button type="button" className="btn ghost" disabled={busyId === photo.id || index === photos.length - 1} onClick={() => movePhoto(index, 1)} aria-label="Move photo later"><ChevronRight size={15} /></button>
+                  <button type="button" className="btn ghost" disabled={busyId === photo.id} onClick={() => setCover(photo)} aria-label="Set as cover photo"><Star size={15} /> Cover</button>
+                  <button type="button" className="btn ghost danger" disabled={busyId === photo.id} onClick={() => deletePhoto(photo)} aria-label="Delete photo"><Trash2 size={15} /></button>
+                </span>
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      )}
+      <div className="sf-photo-upload-row">
+        <button type="button" className="btn ghost" disabled={busyId === 'upload'} onClick={() => fileInputRef.current?.click()}>
+          <ImagePlus size={16} /> {busyId === 'upload' ? 'Uploading…' : 'Add photo'}
+        </button>
+        <small>JPG, PNG or WebP, up to 5 MB each.</small>
+        <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" className="sf-avatar-input" aria-label="Upload property photo" onChange={handleUpload} />
+      </div>
+    </section>
+  );
+}
+
 function EditListing({ property, onClose, onUpdated }) {
   const { user } = useAuth();
   const [form, setForm] = useState({
@@ -612,6 +803,8 @@ function EditListing({ property, onClose, onUpdated }) {
           </div>
           {avatarError && <p className="sf-location-message" role="alert">{avatarError}</p>}
         </div>
+
+        <PhotoManager property={property} />
 
         <div className="sf-owner-room-heading">
           <b>Map location</b>
