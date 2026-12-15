@@ -7,12 +7,14 @@ import {
   formatDistance,
   formatPeso,
   haversineKm,
+  initialsFor,
   isInsideBounds,
   isValidLatLng,
   parseCoordinatePair,
   priceRange,
   ratingSummary,
   routeToDorsuUrl,
+  timeAgo,
 } from './map';
 
 // Real campus-adjacent point in Dahican (about 200 m from the DOrSU marker).
@@ -126,5 +128,57 @@ describe('bounds and routing', () => {
   it('formats peso amounts for price-tag markers', () => {
     expect(formatPeso(2500)).toBe('₱2,500');
     expect(formatPeso(null)).toBe('Price on request');
+  });
+});
+
+describe('four-state availability levels', () => {
+  const house = (available, total) => ({
+    rooms: [{ total_units: total, external_occupied_units: total - available }],
+  });
+
+  it('classifies available, limited, full and unavailable', () => {
+    expect(availabilitySummary(house(5, 8)).level).toBe('available');
+    expect(availabilitySummary(house(3, 8)).level).toBe('available');
+    expect(availabilitySummary(house(2, 8)).level).toBe('limited');
+    expect(availabilitySummary(house(1, 8)).level).toBe('limited');
+    expect(availabilitySummary(house(0, 8)).level).toBe('full');
+    expect(availabilitySummary({ rooms: [] }).level).toBe('unavailable');
+  });
+
+  it('keeps the legacy status field in sync', () => {
+    expect(availabilitySummary(house(1, 4)).status).toBe('available');
+    expect(availabilitySummary(house(0, 4)).status).toBe('unavailable');
+    expect(availabilitySummary({ rooms: [] }).status).toBe('unknown');
+  });
+
+  it('sums units across room types, not room-type count', () => {
+    const summary = availabilitySummary({
+      rooms: [
+        { total_units: 2, external_occupied_units: 2 },
+        { total_units: 4, external_occupied_units: 3 },
+      ],
+    });
+    expect(summary.availableUnits).toBe(1);
+    expect(summary.level).toBe('limited');
+  });
+});
+
+describe('initials and relative time', () => {
+  it('builds one or two-letter initials', () => {
+    expect(initialsFor('Sunrise Boarding House')).toBe('SB');
+    expect(initialsFor('two words')).toBe('TW');
+    expect(initialsFor('Solo')).toBe('S');
+    expect(initialsFor('')).toBe('?');
+    expect(initialsFor(null)).toBe('?');
+  });
+
+  it('formats relative post times', () => {
+    const now = new Date('2026-06-15T12:00:00Z').getTime();
+    expect(timeAgo('2026-06-15T11:59:30Z', now)).toBe('just now');
+    expect(timeAgo('2026-06-15T11:30:00Z', now)).toBe('30m ago');
+    expect(timeAgo('2026-06-15T09:00:00Z', now)).toBe('3h ago');
+    expect(timeAgo('2026-06-13T12:00:00Z', now)).toBe('2d ago');
+    expect(timeAgo('2026-05-01T12:00:00Z', now)).toContain('2026');
+    expect(timeAgo('not-a-date', now)).toBe('');
   });
 });

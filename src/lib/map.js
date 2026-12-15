@@ -89,9 +89,24 @@ export function ratingSummary(property) {
   return { average, count };
 }
 
+// Four-state availability used by map markers, profile rings and feed
+// badges. Colors are part of the landing design system; the text label is
+// always shown alongside so meaning never depends on color alone.
+// Threshold decision: 1-2 units remaining = limited, 3+ = available.
+export const AVAILABILITY_LEVELS = {
+  available: { label: 'Available', color: '#16A34A' },
+  limited: { label: 'Limited availability', color: '#E59A18' },
+  full: { label: 'Fully occupied', color: '#DC4545' },
+  unavailable: { label: 'Unavailable', color: '#8B929E' },
+};
+
+export const LIMITED_MAX_UNITS = 2;
+
 export function availabilitySummary(property) {
   const rooms = property?.rooms || [];
-  if (!rooms.length) return { status: 'unknown', availableUnits: 0, totalUnits: 0 };
+  if (!rooms.length) {
+    return { status: 'unknown', level: 'unavailable', availableUnits: 0, totalUnits: 0 };
+  }
   let availableUnits = 0;
   let totalUnits = 0;
   for (const room of rooms) {
@@ -99,9 +114,37 @@ export function availabilitySummary(property) {
     availableUnits += summary.availableUnits;
     totalUnits += summary.totalUnits;
   }
-  let status = 'unknown';
-  if (totalUnits > 0) status = availableUnits > 0 ? 'available' : 'unavailable';
-  return { status, availableUnits, totalUnits };
+  let level;
+  if (totalUnits <= 0) level = 'unavailable';
+  else if (availableUnits <= 0) level = 'full';
+  else if (availableUnits <= LIMITED_MAX_UNITS) level = 'limited';
+  else level = 'available';
+  const status = level === 'available' || level === 'limited'
+    ? 'available'
+    : level === 'full' ? 'unavailable' : 'unknown';
+  return { status, level, availableUnits, totalUnits };
+}
+
+export function initialsFor(name) {
+  const words = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '?';
+  return words.slice(0, 2).map((word) => word.charAt(0).toUpperCase()).join('');
+}
+
+export function timeAgo(value, now = Date.now()) {
+  const then = new Date(value).getTime();
+  if (!Number.isFinite(then)) return '';
+  const seconds = Math.max(0, Math.floor((now - then) / 1000));
+  if (seconds < 60) return 'just now';
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d ago`;
+  const weeks = Math.floor(days / 7);
+  if (weeks < 5) return `${weeks}w ago`;
+  return new Date(then).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 /**
@@ -121,6 +164,7 @@ export function enrichProperty(property) {
     ratingAverage: rating.average,
     ratingCount: rating.count,
     availabilityStatus: availability.status,
+    availabilityLevel: availability.level,
     availableUnits: availability.availableUnits,
     totalUnits: availability.totalUnits,
     image: property.cover_image || property.house_photos?.[0]?.image_path || null,
