@@ -2,11 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { validateImageFile } from '../lib/imageProcessing';
 import { supabase } from '../lib/supabase';
 import {
-  AVATAR_OUTPUT, COVER_OUTPUT, parseHighlights, removeStorageObjects,
+  AVATAR_OUTPUT, COVER_OUTPUT, parseHighlights, prepareProfileImage, removeStorageObjects,
   storagePathFromPublicUrl, uploadProfileBlob, validateHighlights,
 } from '../lib/profileImages';
 import { toast } from './AdminToasts';
-import ImageCropDialog from './ImageCropDialog';
 import Notice from './Notice';
 
 const BUCKET = 'profile-images';
@@ -23,9 +22,9 @@ function initials(name, email) {
     : words[0].slice(0, 2).toUpperCase();
 }
 
-// Edit-profile modal (bottom sheet on mobile): avatar + cover with
-// crop/reposition, display name, bio, optional private details
-// (course, year level) and highlights. Saves to `profiles` with the
+// Edit-profile modal (bottom sheet on mobile): avatar + cover
+// (auto center-cropped/resized on pick), display name, bio, optional
+// private details (course, year level) and highlights. Saves to `profiles` with the
 // column grants from migration #22; failures (including a missing
 // migration) surface as an inline error, never a silent loss.
 export default function EditProfileDialog({ open, user, profile, onClose, onSaved }) {
@@ -36,8 +35,6 @@ export default function EditProfileDialog({ open, user, profile, onClose, onSave
   const [highlightsText, setHighlightsText] = useState('');
   const [avatarBlob, setAvatarBlob] = useState(null);
   const [coverBlob, setCoverBlob] = useState(null);
-  const [pendingCrop, setPendingCrop] = useState(null); // 'avatar' | 'cover'
-  const [pendingFile, setPendingCropFile] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(null);
@@ -53,7 +50,6 @@ export default function EditProfileDialog({ open, user, profile, onClose, onSave
     setHighlightsText(Array.isArray(profile?.highlights) ? profile.highlights.join('\n') : '');
     setAvatarBlob(null);
     setCoverBlob(null);
-    setPendingCrop(null);
     setError('');
     setProgress(null);
   }, [open, profile]);
@@ -77,20 +73,14 @@ export default function EditProfileDialog({ open, user, profile, onClose, onSave
 
   if (!open) return null;
 
-  function pickFile(kind, file) {
+  async function pickFile(kind, file) {
     setError('');
     if (!file) return;
     const problem = validateImageFile(file);
     if (problem) { setError(problem); return; }
-    setPendingCrop(kind);
-    setPendingCropFile(file);
-  }
-
-  function onCropConfirm(blob) {
-    if (pendingCrop === 'avatar') setAvatarBlob(blob);
-    if (pendingCrop === 'cover') setCoverBlob(blob);
-    setPendingCrop(null);
-    setPendingCropFile(null);
+    const blob = await prepareProfileImage(file, kind === 'avatar' ? AVATAR_OUTPUT : COVER_OUTPUT);
+    if (kind === 'avatar') setAvatarBlob(blob);
+    else setCoverBlob(blob);
   }
 
   function validate() {
@@ -186,7 +176,7 @@ export default function EditProfileDialog({ open, user, profile, onClose, onSave
                 : <span className="sf-edit-avatar-preview" aria-hidden="true">{initials(fullName, user?.email)}</span>}
               <span>
                 <button type="button" className="btn ghost" onClick={() => avatarInputRef.current?.click()} disabled={busy}>Change photo</button>
-                <small>Square crop · JPG/PNG/WebP · 5 MB max · auto-compressed</small>
+                <small>JPG/PNG/WebP · 5 MB max · auto-resized</small>
               </span>
               <input
                 ref={avatarInputRef}
@@ -203,7 +193,7 @@ export default function EditProfileDialog({ open, user, profile, onClose, onSave
                 : <span className="sf-edit-cover-preview" aria-hidden="true" />}
               <span>
                 <button type="button" className="btn ghost" onClick={() => coverInputRef.current?.click()} disabled={busy}>Change cover</button>
-                <small>Wide banner crop · drag to reposition</small>
+                <small>Wide banner · JPG/PNG/WebP · 5 MB max · auto-resized</small>
               </span>
               <input
                 ref={coverInputRef}
@@ -249,17 +239,6 @@ export default function EditProfileDialog({ open, user, profile, onClose, onSave
           </form>
         </section>
       </div>
-      {pendingCrop && pendingFile && (
-        <ImageCropDialog
-          file={pendingFile}
-          aspect={pendingCrop === 'avatar' ? 1 : 3}
-          outputWidth={pendingCrop === 'avatar' ? AVATAR_OUTPUT.width : COVER_OUTPUT.width}
-          outputHeight={pendingCrop === 'avatar' ? AVATAR_OUTPUT.height : COVER_OUTPUT.height}
-          title={pendingCrop === 'avatar' ? 'Crop profile photo' : 'Reposition cover photo'}
-          onConfirm={onCropConfirm}
-          onClose={() => { setPendingCrop(null); setPendingCropFile(null); }}
-        />
-      )}
     </>
   );
 }

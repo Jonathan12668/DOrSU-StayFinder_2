@@ -32,6 +32,28 @@ export function cropSourceRect({ imgW, imgH, boxW, boxH, offsetX = 0, offsetY = 
   return { sx, sy, sw, sh, eff, offsetX: clampedX, offsetY: clampedY, maxShiftX, maxShiftY };
 }
 
+/**
+ * Center-crop an image file to the output aspect and resize to the
+ * exact output size (WebP). Automatic framing only — no positioning
+ * UI. Falls back to the original file if processing is unavailable.
+ */
+export async function prepareProfileImage(file, output = AVATAR_OUTPUT) {
+  try {
+    if (typeof document === 'undefined' || typeof createImageBitmap !== 'function') return file;
+    const bitmap = await createImageBitmap(file);
+    const { sx, sy, sw, sh } = cropSourceRect({ imgW: bitmap.width, imgH: bitmap.height, boxW: output.width, boxH: output.height });
+    const canvas = document.createElement('canvas');
+    canvas.width = output.width;
+    canvas.height = output.height;
+    canvas.getContext('2d').drawImage(bitmap, sx, sy, sw, sh, 0, 0, output.width, output.height);
+    bitmap.close?.();
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.85));
+    return blob || file;
+  } catch {
+    return file;
+  }
+}
+
 export function parseHighlights(text) {
   return String(text || '')
     .split('\n')

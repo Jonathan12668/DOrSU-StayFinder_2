@@ -13,7 +13,7 @@ import { roomAvailability } from '../lib/analytics';
 import { groupFacilities } from '../lib/facilities';
 import { REVIEW_SORTS, sortReviews, summarizeReviews } from '../lib/propertyReviews';
 import { DORSU_CENTER, DORSU_LABEL, formatDistance, haversineKm, initialsFor, routeToDorsuUrl } from '../lib/map';
-import { COVER_OUTPUT, removeStorageObjects, storagePathFromPublicUrl, uploadProfileBlob } from '../lib/profileImages';
+import { COVER_OUTPUT, prepareProfileImage, removeStorageObjects, storagePathFromPublicUrl, uploadProfileBlob } from '../lib/profileImages';
 import { validateImageFile } from '../lib/imageProcessing';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
@@ -30,7 +30,6 @@ import PhotoMosaic from '../components/PhotoMosaic';
 import ProfileHeader from '../components/ProfileHeader';
 import ProfileTabs from '../components/ProfileTabs';
 import InfoCard from '../components/InfoCard';
-import ImageCropDialog from '../components/ImageCropDialog';
 import { fetchRoomPhotos, roomMosaicPhotos, roomPhotoUrl } from '../lib/roomPhotos';
 
 const money = n => `₱${Number(n || 0).toLocaleString('en-PH')}`;
@@ -143,7 +142,7 @@ function bhCoverExtension(blob) {
 }
 
 // Owner-only editor for the public boarding-house page identity:
-// cover photo (3:1 crop, migration #22 cover_url), one-line tagline
+// cover photo (auto center-cropped 3:1, migration #22 cover_url), one-line tagline
 // and house rules. Kept on this page (not the Workspace listing form)
 // so the app degrades cleanly before #22 is applied — saving then
 // shows an actionable migration message instead of a broken form.
@@ -151,7 +150,6 @@ function BoardingHouseEditorDialog({ house, onClose, onSaved }) {
   const [tagline, setTagline] = useState(house.tagline || '');
   const [houseRules, setHouseRules] = useState(house.house_rules || '');
   const [coverBlob, setCoverBlob] = useState(null);
-  const [pendingFile, setPendingFile] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(null);
@@ -166,12 +164,12 @@ function BoardingHouseEditorDialog({ house, onClose, onSaved }) {
     return () => URL.revokeObjectURL(coverPreview);
   }, [coverBlob, coverPreview]);
 
-  function pickCover(file) {
+  async function pickCover(file) {
     setError('');
     if (!file) return;
     const problem = validateImageFile(file);
     if (problem) { setError(problem); return; }
-    setPendingFile(file);
+    setCoverBlob(await prepareProfileImage(file, COVER_OUTPUT));
   }
 
   async function save(event) {
@@ -244,7 +242,7 @@ function BoardingHouseEditorDialog({ house, onClose, onSaved }) {
                 : <span className="sf-edit-cover-preview" aria-hidden="true" />}
               <span>
                 <button type="button" className="btn ghost" onClick={() => fileInputRef.current?.click()} disabled={busy}><ImagePlus size={15} aria-hidden="true" /> Change cover photo</button>
-                <small>Wide banner crop · JPG/PNG/WebP · 5 MB max · auto-compressed</small>
+                <small>Wide banner · JPG/PNG/WebP · 5 MB max · auto-resized</small>
               </span>
               <input
                 ref={fileInputRef}
@@ -278,17 +276,6 @@ function BoardingHouseEditorDialog({ house, onClose, onSaved }) {
           </form>
         </section>
       </div>
-      {pendingFile && (
-        <ImageCropDialog
-          file={pendingFile}
-          aspect={3}
-          outputWidth={COVER_OUTPUT.width}
-          outputHeight={COVER_OUTPUT.height}
-          title="Reposition cover photo"
-          onConfirm={(blob) => { setCoverBlob(blob); setPendingFile(null); }}
-          onClose={() => setPendingFile(null)}
-        />
-      )}
     </>
   );
 }
