@@ -20,6 +20,7 @@ import {
   ListChecks,
   Wrench,
   Users,
+  Layers,
 } from 'lucide-react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -28,46 +29,113 @@ import { useAuth } from '../contexts/AuthContext';
 import { useConfirm } from '../components/ConfirmDialog';
 import Notice from '../components/Notice';
 import { ownerTotals, roomAvailability } from '../lib/analytics';
+import { DORSU_CENTER, formatDistance, hasValidCoordinates, haversineKm, parseCoordinatePair } from '../lib/map';
+import '../styles/discover-map.css';
 
 const MATI_CENTER = [6.9547, 126.2166];
+const OSM_TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+const SATELLITE_TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const SATELLITE_ATTRIBUTION = 'Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics';
 
-function LocationPicker({ property, onClose, onSaved }) {
+function LocationPicker({ property = null, initialPoint = null, onClose, onSaved, onPick = null }) {
+  const pickMode = typeof onPick === 'function';
   const mapNode = useRef(null);
   const mapRef = useRef(null);
   const markerRef = useRef(null);
+  const baseLayerRef = useRef(null);
+  const manualTimerRef = useRef(null);
+  const searchAbortRef = useRef(null);
+  const skipSearchRef = useRef(false);
+  const manualActiveRef = useRef(false);
   const [point, setPoint] = useState(
-    property.latitude != null && property.longitude != null
-      ? [Number(property.latitude), Number(property.longitude)] : null
+    initialPoint || (property && hasValidCoordinates(property)
+      ? [Number(property.latitude), Number(property.longitude)] : null)
   );
-  const [query, setQuery] = useState(property.address || property.barangay || 'Mati, Davao Oriental');
+  const [query, setQuery] = useState(property?.address || property?.barangay || 'Mati, Davao Oriental');
   const [searching, setSearching] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const [suggestions, setSuggestions] = useState([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [satellite, setSatellite] = useState(false);
+  const [latInput, setLatInput] = useState(point ? point[0].toFixed(6) : '');
+  const [lngInput, setLngInput] = useState(point ? point[1].toFixed(6) : '');
+  const [coordError, setCoordError] = useState('');
 
   useEffect(() => {
     if (!mapNode.current || mapRef.current) return;
     const map = L.map(mapNode.current, { center: point || MATI_CENTER, zoom: point ? 16 : 14 });
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '© OpenStreetMap contributors', maxZoom: 19
-    }).addTo(map);
+    const baseLayer = L.tileLayer(OSM_TILE_URL, { attribution: OSM_ATTRIBUTION, maxZoom: 19 }).addTo(map);
+    baseLayerRef.current = baseLayer;
+    L.circleMarker(DORSU_CENTER, { radius: 8, color: '#fff', weight: 3, fillColor: '#123c38', fillOpacity: 1 })
+      .addTo(map)
+      .bindPopup('DOrSU Main Campus (reference point)');
     map.on('click', event => setPoint([event.latlng.lat, event.latlng.lng]));
     mapRef.current = map;
     setTimeout(() => map.invalidateSize(), 120);
-    return () => { map.remove(); mapRef.current = null; markerRef.current = null; };
+    return () => { map.remove(); mapRef.current = null; markerRef.current = null; baseLayerRef.current = null; };
   }, []);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    if (markerRef.current) markerRef.current.remove();
     if (point) {
-      markerRef.current = L.marker(point).addTo(map).bindPopup('Selected property location');
+      if (markerRef.current) {
+        markerRef.current.setLatLng(point);
+      } else {
+        markerRef.current = L.marker(point, { draggable: true }).addTo(map).bindPopup('Selected property location — drag to adjust');
+        markerRef.current.on('dragend', () => {
+          const latlng = markerRef.current.getLatLng();
+          setPoint([latlng.lat, latlng.lng]);
+        });
+      }
       map.setView(point, Math.max(map.getZoom(), 15));
+    } else if (markerRef.current) {
+      markerRef.current.remove();
+      markerRef.current = null;
+    }
+    if (!manualActiveRef.current) {
+      setLatInput(point ? point[0].toFixed(6) : '');
+      setLngInput(point ? point[1].toFixed(6) : '');
     }
   }, [point]);
 
+  // Debounced Nominatim autocomplete (max ~1 request per 650 ms, aborted
+  // when superseded) so typing stays polite to the free usage policy.
+  useEffect(() => {
+    if (skipSearchRef.current) { skipSearchRef.current = false; return undefined; }
+    const term = query.trim();
+    if (term.length < 3) { setSuggestions([]); return undefined; }
+    const timer = setTimeout(async () => {
+      searchAbortRef.current?.abort();
+      const controller = new AbortController();
+      searchAbortRef.current = controller;
+      try {
+        const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=${encodeURIComponent(term + ', Mati, Davao Oriental, Philippines')}`;
+        const response = await fetch(url, { headers: { Accept: 'application/json' }, signal: controller.signal });
+        if (!response.ok) return;
+        const results = await response.json();
+        setSuggestions(Array.isArray(results) ? results : []);
+        setShowSuggestions(true);
+      } catch (error) {
+        if (error.name !== 'AbortError') setSuggestions([]);
+      }
+    }, 650);
+    return () => { clearTimeout(timer); searchAbortRef.current?.abort(); };
+  }, [query]);
+
+  function selectSuggestion(suggestion) {
+    setPoint([Number(suggestion.lat), Number(suggestion.lon)]);
+    skipSearchRef.current = true;
+    setQuery(suggestion.display_name.split(',').slice(0, 3).join(','));
+    setSuggestions([]);
+    setShowSuggestions(false);
+  }
+
   async function searchPlace(event) {
     event.preventDefault();
+    if (suggestions.length && showSuggestions) { selectSuggestion(suggestions[0]); return; }
     if (!query.trim()) return;
     setSearching(true); setMessage('');
     try {
@@ -81,6 +149,31 @@ function LocationPicker({ property, onClose, onSaved }) {
     finally { setSearching(false); }
   }
 
+  function onManualChange(kind, value) {
+    const nextLat = kind === 'lat' ? value : latInput;
+    const nextLng = kind === 'lng' ? value : lngInput;
+    if (kind === 'lat') setLatInput(value); else setLngInput(value);
+    const { point: parsed, error } = parseCoordinatePair(nextLat, nextLng);
+    setCoordError(error && nextLat.trim() && nextLng.trim() ? error : '');
+    if (parsed) {
+      clearTimeout(manualTimerRef.current);
+      manualTimerRef.current = setTimeout(() => setPoint(parsed), 400);
+    }
+  }
+
+  function toggleLayer() {
+    const map = mapRef.current;
+    if (!map || !baseLayerRef.current) return;
+    const next = !satellite;
+    map.removeLayer(baseLayerRef.current);
+    const layer = L.tileLayer(next ? SATELLITE_TILE_URL : OSM_TILE_URL, {
+      attribution: next ? SATELLITE_ATTRIBUTION : OSM_ATTRIBUTION,
+      maxZoom: 19,
+    }).addTo(map);
+    baseLayerRef.current = layer;
+    setSatellite(next);
+  }
+
   function useCurrentLocation() {
     if (!navigator.geolocation) { setMessage('Your browser does not support location access.'); return; }
     navigator.geolocation.getCurrentPosition(
@@ -92,6 +185,7 @@ function LocationPicker({ property, onClose, onSaved }) {
 
   async function saveLocation() {
     if (!point) { setMessage('Select a point on the map first.'); return; }
+    if (pickMode) { onPick(point); onClose(); return; }
     setSaving(true); setMessage('');
     try {
       const { data, error } = await supabase.from('boarding_houses')
@@ -107,12 +201,29 @@ function LocationPicker({ property, onClose, onSaved }) {
 
   return <div className="sf-location-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
     <section className="sf-location-dialog" role="dialog" aria-modal="true" aria-labelledby="sf-location-title">
-      <header><div><span className="eyebrow">PROPERTY LOCATION</span><h2 id="sf-location-title">Set map location</h2><p>{property.house_name}</p></div><button className="iconbtn" onClick={onClose} aria-label="Close"><X /></button></header>
-      <form className="sf-location-search" onSubmit={searchPlace}><Search size={18}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search a street, landmark, or barangay"/><button className="btn ghost" disabled={searching}>{searching ? 'Searching…' : 'Find'}</button></form>
+      <header><div><span className="eyebrow">PROPERTY LOCATION</span><h2 id="sf-location-title">{pickMode ? 'Pick the property on the map' : 'Set map location'}</h2><p>{property ? property.house_name : 'Choose the exact building location'}</p></div><button className="iconbtn" onClick={onClose} aria-label="Close"><X /></button></header>
+      <div className="sf-location-search-wrap">
+        <form className="sf-location-search" onSubmit={searchPlace}><Search size={18}/><input value={query} onChange={e => { setQuery(e.target.value); setShowSuggestions(true); }} onFocus={() => setShowSuggestions(true)} onBlur={() => setTimeout(() => setShowSuggestions(false), 150)} placeholder="Search a street, landmark, or barangay" aria-label="Search for a place"/><button className="btn ghost" disabled={searching}>{searching ? 'Searching…' : 'Find'}</button></form>
+        {showSuggestions && suggestions.length > 0 && (
+          <ul className="sf-location-suggestions" role="listbox" aria-label="Location suggestions">
+            {suggestions.map((suggestion, index) => (
+              <li key={suggestion.place_id ?? index}>
+                <button type="button" role="option" aria-selected="false" onMouseDown={event => { event.preventDefault(); selectSuggestion(suggestion); }}>{suggestion.display_name}</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       <div className="sf-location-map" ref={mapNode} />
-      <div className="sf-location-actions"><button className="btn ghost" type="button" onClick={useCurrentLocation}><Crosshair size={16}/> Use my location</button><span>{point ? `${point[0].toFixed(6)}, ${point[1].toFixed(6)}` : 'Click the map to place a pin'}</span><button className="btn primary" type="button" onClick={saveLocation} disabled={!point || saving}><Save size={16}/>{saving ? 'Saving…' : 'Save location'}</button></div>
+      <div className="sf-location-coords">
+        <label>Latitude<input value={latInput} onChange={e => onManualChange('lat', e.target.value)} onFocus={() => { manualActiveRef.current = true; }} onBlur={() => { manualActiveRef.current = false; }} inputMode="decimal" placeholder="6.933300" aria-label="Latitude" /></label>
+        <label>Longitude<input value={lngInput} onChange={e => onManualChange('lng', e.target.value)} onFocus={() => { manualActiveRef.current = true; }} onBlur={() => { manualActiveRef.current = false; }} inputMode="decimal" placeholder="126.252800" aria-label="Longitude" /></label>
+        <button className="btn ghost" type="button" onClick={toggleLayer} aria-pressed={satellite}><Layers size={16}/> {satellite ? 'Standard map' : 'Satellite'}</button>
+      </div>
+      {coordError && <p className="sf-location-message" role="alert">{coordError}</p>}
+      <div className="sf-location-actions"><button className="btn ghost" type="button" onClick={useCurrentLocation}><Crosshair size={16}/> Use my location</button><span>{point ? `${point[0].toFixed(6)}, ${point[1].toFixed(6)} · ${formatDistance(haversineKm(point, DORSU_CENTER))} from DOrSU` : 'Click the map to place a pin'}</span><button className="btn primary" type="button" onClick={saveLocation} disabled={!point || saving || Boolean(coordError)}><Save size={16}/>{pickMode ? 'Use this location' : saving ? 'Saving…' : 'Save location'}</button></div>
       {message && <p className="sf-location-message" role="alert">{message}</p>}
-      <small className="sf-location-hint">Click the map to place or adjust the pin. Choose the actual property entrance or building location.</small>
+      <small className="sf-location-hint">Click the map, drag the pin, or type coordinates. Choose the actual property entrance or building location — the dark marker is DOrSU for reference.</small>
     </section>
   </div>;
 }
@@ -134,6 +245,8 @@ function AddListing({ onClose, onCreated }) {
   });
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const [locationPoint, setLocationPoint] = useState(null);
+  const [locationPickerOpen, setLocationPickerOpen] = useState(false);
 
   function updateForm(event) {
     const { name, value } = event.target;
@@ -161,7 +274,8 @@ function AddListing({ onClose, onCreated }) {
           barangay: form.barangay.trim() || null,
           contact_number: form.contactNumber.trim() || null,
           gender_policy: form.genderPolicy,
-          listing_status: 'active'
+          listing_status: 'active',
+          ...(locationPoint ? { latitude: locationPoint[0], longitude: locationPoint[1] } : {})
         })
         .select('*,rooms(*)')
         .single();
@@ -269,12 +383,25 @@ function AddListing({ onClose, onCreated }) {
           </label>
         </div>
 
+        <div className="sf-owner-room-heading">
+          <b>Property location</b>
+          <small>Optional now — you can also set it after posting. A pin helps students find you on the map.</small>
+        </div>
+        <div className="sf-location-chosen">
+          <span>{locationPoint ? `${locationPoint[0].toFixed(6)}, ${locationPoint[1].toFixed(6)} · ${formatDistance(haversineKm(locationPoint, DORSU_CENTER))} from DOrSU` : 'No map pin yet'}</span>
+          <span className="sf-location-chosen-actions">
+            <button className="btn ghost" type="button" onClick={() => setLocationPickerOpen(true)} disabled={saving}><MapPin size={16}/>{locationPoint ? 'Change on map' : 'Pick on map'}</button>
+            {locationPoint && <button className="btn ghost" type="button" onClick={() => setLocationPoint(null)} disabled={saving}>Clear</button>}
+          </span>
+        </div>
+
         {message && <p className="sf-location-message" role="alert">{message}</p>}
         <div className="sf-owner-dialog-actions">
           <button className="btn ghost" type="button" onClick={onClose} disabled={saving}>Cancel</button>
           <button className="btn primary" type="submit" disabled={saving}><Plus size={16}/>{saving ? 'Posting…' : 'Post boarding house'}</button>
         </div>
       </form>
+      {locationPickerOpen && <LocationPicker initialPoint={locationPoint} onPick={setLocationPoint} onClose={() => setLocationPickerOpen(false)} />}
     </section>
   </div>;
 }
@@ -291,6 +418,10 @@ function EditListing({ property, onClose, onUpdated }) {
   });
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const [locationPoint, setLocationPoint] = useState(
+    hasValidCoordinates(property) ? [Number(property.latitude), Number(property.longitude)] : null
+  );
+  const [locationPickerOpen, setLocationPickerOpen] = useState(false);
 
   function updateForm(event) {
     const { name, value } = event.target;
@@ -314,6 +445,13 @@ function EditListing({ property, onClose, onUpdated }) {
       };
       if (['active', 'hidden'].includes(property.listing_status)) {
         payload.listing_status = form.listingStatus;
+      }
+      if (locationPoint) {
+        payload.latitude = locationPoint[0];
+        payload.longitude = locationPoint[1];
+      } else if (hasValidCoordinates(property)) {
+        payload.latitude = null;
+        payload.longitude = null;
       }
 
       const { data, error } = await supabase
@@ -385,12 +523,25 @@ function EditListing({ property, onClose, onUpdated }) {
           </label>
         </div>
 
+        <div className="sf-owner-room-heading">
+          <b>Map location</b>
+          <small>Students see this pin on the interactive map.</small>
+        </div>
+        <div className="sf-location-chosen">
+          <span>{locationPoint ? `${locationPoint[0].toFixed(6)}, ${locationPoint[1].toFixed(6)} · ${formatDistance(haversineKm(locationPoint, DORSU_CENTER))} from DOrSU` : 'No map pin yet'}</span>
+          <span className="sf-location-chosen-actions">
+            <button className="btn ghost" type="button" onClick={() => setLocationPickerOpen(true)} disabled={saving}><MapPin size={16}/>{locationPoint ? 'Change on map' : 'Pick on map'}</button>
+            {locationPoint && <button className="btn ghost" type="button" onClick={() => setLocationPoint(null)} disabled={saving}>Clear</button>}
+          </span>
+        </div>
+
         {message && <p className="sf-location-message" role="alert">{message}</p>}
         <div className="sf-owner-dialog-actions">
           <button className="btn ghost" type="button" onClick={onClose} disabled={saving}>Cancel</button>
           <button className="btn primary" type="submit" disabled={saving}><Save size={16}/>{saving ? 'Saving…' : 'Save changes'}</button>
         </div>
       </form>
+      {locationPickerOpen && <LocationPicker property={property} initialPoint={locationPoint} onPick={setLocationPoint} onClose={() => setLocationPickerOpen(false)} />}
     </section>
   </div>;
 }

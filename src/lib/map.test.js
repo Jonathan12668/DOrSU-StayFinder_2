@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DORSU_CENTER,
+  availabilitySummary,
+  boundsEqual,
+  enrichProperty,
+  formatDistance,
+  formatPeso,
+  haversineKm,
+  isInsideBounds,
+  isValidLatLng,
+  parseCoordinatePair,
+  priceRange,
+  ratingSummary,
+  routeToDorsuUrl,
+} from './map';
+
+// Real campus-adjacent point in Dahican (about 200 m from the DOrSU marker).
+const NEAR_CAMPUS = { latitude: 6.9333, longitude: 126.2528 };
+
+describe('coordinates', () => {
+  it('accepts in-range coordinates and rejects junk', () => {
+    expect(isValidLatLng(6.95, 126.21)).toBe(true);
+    expect(isValidLatLng(null, 126.21)).toBe(false);
+    expect(isValidLatLng('', 126.21)).toBe(false);
+    expect(isValidLatLng(91, 126.21)).toBe(false);
+    expect(isValidLatLng(6.95, 181)).toBe(false);
+    expect(isValidLatLng('abc', 126.21)).toBe(false);
+    expect(isValidLatLng(0, 0)).toBe(false);
+  });
+
+  it('parses typed coordinate pairs with friendly errors', () => {
+    expect(parseCoordinatePair('6.9333', '126.2528').point).toEqual([6.9333, 126.2528]);
+    expect(parseCoordinatePair('', '126').error).toMatch(/both/);
+    expect(parseCoordinatePair('999', '126').error).toMatch(/Latitude/);
+    expect(parseCoordinatePair('6.9', '999').error).toMatch(/Longitude/);
+  });
+});
+
+describe('haversine distance', () => {
+  it('measures one degree of latitude at about 111.2 km', () => {
+    expect(haversineKm([6, 126], [7, 126])).toBeCloseTo(111.19, 1);
+  });
+
+  it('returns near-zero for the campus point itself', () => {
+    expect(haversineKm(DORSU_CENTER, DORSU_CENTER)).toBeCloseTo(0, 5);
+  });
+
+  it('returns null for invalid points', () => {
+    expect(haversineKm([999, 126], DORSU_CENTER)).toBeNull();
+    expect(haversineKm(null, DORSU_CENTER)).toBeNull();
+  });
+
+  it('formats meters and kilometers', () => {
+    expect(formatDistance(0.42)).toBe('420 m');
+    expect(formatDistance(1.4)).toBe('1.4 km');
+    expect(formatDistance(12.6)).toBe('13 km');
+    expect(formatDistance(null)).toBe('Location not set');
+  });
+});
+
+describe('property summaries', () => {
+  it('finds the lowest and highest room prices', () => {
+    expect(priceRange({ rooms: [{ price: 2500 }, { price: 1800 }, { price: 0 }] }))
+      .toEqual({ lowest: 1800, highest: 2500 });
+    expect(priceRange({ rooms: [] })).toEqual({ lowest: null, highest: null });
+  });
+
+  it('averages visible ratings only', () => {
+    const summary = ratingSummary({
+      reviews: [
+        { rating: 5, review_status: 'visible' },
+        { rating: 3 },
+        { rating: 1, review_status: 'hidden' },
+      ],
+    });
+    expect(summary.count).toBe(2);
+    expect(summary.average).toBeCloseTo(4);
+  });
+
+  it('classifies availability from recorded unit counts', () => {
+    expect(availabilitySummary({ rooms: [] }).status).toBe('unknown');
+    expect(availabilitySummary({
+      rooms: [{ total_units: 4, external_occupied_units: 1 }],
+    }).status).toBe('available');
+    expect(availabilitySummary({
+      rooms: [{ total_units: 2, external_occupied_units: 2 }],
+    }).status).toBe('unavailable');
+  });
+
+  it('enriches a row with distance, price, rating and image', () => {
+    const enriched = enrichProperty({
+      ...NEAR_CAMPUS,
+      cover_image: 'cover.jpg',
+      rooms: [{ price: 2000, total_units: 3, external_occupied_units: 0 }],
+      reviews: [{ rating: 4 }],
+    });
+    expect(enriched.hasCoordinates).toBe(true);
+    expect(enriched.distanceKm).toBeGreaterThan(0);
+    expect(enriched.distanceKm).toBeLessThan(1);
+    expect(enriched.lowestPrice).toBe(2000);
+    expect(enriched.ratingAverage).toBe(4);
+    expect(enriched.availabilityStatus).toBe('available');
+    expect(enriched.image).toBe('cover.jpg');
+  });
+});
+
+describe('bounds and routing', () => {
+  const bounds = { north: 6.94, south: 6.92, east: 126.26, west: 126.24 };
+
+  it('tests containment and approximate equality', () => {
+    expect(isInsideBounds(NEAR_CAMPUS, bounds)).toBe(true);
+    expect(isInsideBounds({ latitude: 7.1, longitude: 126.25 }, bounds)).toBe(false);
+    expect(boundsEqual(bounds, { ...bounds, north: 6.94001 })).toBe(true);
+    expect(boundsEqual(bounds, { ...bounds, north: 6.95 })).toBe(false);
+    expect(boundsEqual(null, bounds)).toBe(false);
+  });
+
+  it('builds a free OpenStreetMap directions link to campus', () => {
+    const url = routeToDorsuUrl(NEAR_CAMPUS);
+    expect(url).toContain('openstreetmap.org/directions');
+    expect(url).toContain(encodeURIComponent('6.9333,126.2528'));
+    expect(routeToDorsuUrl({ latitude: null, longitude: null })).toBeNull();
+  });
+
+  it('formats peso amounts for price-tag markers', () => {
+    expect(formatPeso(2500)).toBe('₱2,500');
+    expect(formatPeso(null)).toBe('Price on request');
+  });
+});

@@ -5,13 +5,14 @@ import 'leaflet/dist/leaflet.css';
 import {
   MapPin, Heart, CalendarDays, ArrowLeft, ShieldCheck, Star, Check, House, Users, Clock3, X,
   BedDouble, Car, ChevronLeft, ChevronRight, Droplets, Eye, KeyRound, LayoutGrid, Phone,
-  Share2, Shirt, CookingPot, Wifi,
+  Share2, Shirt, CookingPot, Wifi, Navigation,
 } from 'lucide-react';
 import { hasStayedThreeDays } from '../lib/rating';
 import { assertPageSession } from '../lib/sessionGuard';
 import { roomAvailability } from '../lib/analytics';
 import { groupFacilities } from '../lib/facilities';
 import { REVIEW_SORTS, sortReviews, summarizeReviews } from '../lib/propertyReviews';
+import { DORSU_CENTER, DORSU_LABEL, formatDistance, haversineKm, routeToDorsuUrl } from '../lib/map';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import Notice from '../components/Notice';
@@ -191,6 +192,7 @@ export default function Property() {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(map);
     L.marker([lat, lng]).addTo(map).bindPopup(h.house_name);
+    L.marker(DORSU_CENTER).addTo(map).bindPopup(`${DORSU_LABEL} — Guang-guang, Dahican, Mati City`);
     mapInstanceRef.current = map;
     return () => { map.remove(); mapInstanceRef.current = null; };
   }, [h]);
@@ -396,9 +398,17 @@ export default function Property() {
               <h2 id="sf-prop-location-title">Location</h2>
               <p className="sf-prop-address"><MapPin size={17} aria-hidden="true" />{h.address}{h.barangay ? `, ${h.barangay}` : ''}</p>
               {hasCoords ? (
-                <div className="sf-prop-mapwrap">
-                  <div ref={mapRef} className="sf-prop-map" role="img" aria-label={`Map showing the location of ${h.house_name}`} />
-                </div>
+                <>
+                  <div className="sf-prop-mapwrap">
+                    <div ref={mapRef} className="sf-prop-map" role="img" aria-label={`Map showing the location of ${h.house_name}`} />
+                  </div>
+                  <p className="muted" style={{ marginTop: 10 }}>
+                    <Navigation size={15} aria-hidden="true" /> About {formatDistance(haversineKm([Number(h.latitude), Number(h.longitude)], DORSU_CENTER))} from {DORSU_LABEL} (straight line)
+                    {routeToDorsuUrl(h) && (
+                      <> · <a className="text-link" href={routeToDorsuUrl(h)} target="_blank" rel="noreferrer">Get directions to DOrSU</a></>
+                    )}
+                  </p>
+                </>
               ) : (
                 <p className="muted">The owner has not pinned this property on the map yet.</p>
               )}
