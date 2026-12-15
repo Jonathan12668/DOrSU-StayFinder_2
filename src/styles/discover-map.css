@@ -249,3 +249,17 @@
 .sf-avatar-upload-btn{position:relative;min-height:44px}
 .sf-avatar-upload-btn:focus-within{outline:2px solid var(--teal);outline-offset:2px}
 .sf-avatar-input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+
+/* ===== Dark theme: map chrome and landing surfaces ===== */
+@media (prefers-color-scheme: dark) {
+  .sf-map-legend, .sf-map-control-btn, .sf-map-message, .sf-selected-preview,
+  .sf-feed-card, .sf-profile-item:hover, .landing-filters-panel, .landing-filters-btn {
+    background: var(--surface);
+    color: var(--ink);
+  }
+  .sf-map-control-btn, .sf-map-legend { border-color: var(--line); }
+  .discover-map-notice { background: #3A2E12; color: #F5D48A; }
+  .sf-feed-media { background: #17342F; }
+  .sf-location-suggestions { background: var(--surface); }
+  .sf-location-suggestions button { color: var(--ink); }
+}

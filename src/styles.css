@@ -1462,3 +1462,32 @@ input[type="checkbox"],input[type="radio"]{min-height:auto;width:20px;height:20p
   .landing-filters-backdrop{background:rgba(9,30,35,.45)}
   .landing-filters-panel{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;border-radius:20px 20px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom))}
 }
+
+/* ===== Dark theme (follows OS colour scheme) ===== */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #EAF3F1;
+    --muted: #A3B8B2;
+    --line: #27423F;
+    --surface: #12211F;
+    --teal-soft: #17342F;
+    --teal: #2AB7A5;
+    --teal-dark: #7CE7D8;
+    --blue: #8FA2FF;
+    --shadow: 0 18px 44px rgba(0,0,0,.45);
+  }
+  body { background: #0A1514; }
+  .topbar, footer { background: #0D1B1A; }
+  .nav a { color: #A9BDB7; }
+  .nav a.active, .nav a:hover { background: var(--teal-soft); color: #7CE7D8; }
+  .btn.primary, .landing-search-submit { background: #0F766E; color: #fff; }
+  .btn.primary:hover { background: #0B5F57; }
+  .brandmark, .sf-feed-avatar-fallback, .sf-profile-avatar-fallback,
+  .sf-preview-avatar-fallback, .sf-avatar-editor-fallback { background: #0F766E; }
+  .empty, .filter-panel { background: var(--surface); }
+  .input-icon, .select-wrap { background: #12211F; border-color: var(--line); }
+  .input-icon input, .select-wrap select { color: var(--ink); }
+  .form input, .form select, .form textarea { background: #12211F; color: var(--ink); border-color: var(--line); }
+  .ghost { background: #1B2E2B; color: #CFE0DB; }
+  .reset-btn { background: #1B2E2B; color: #B9CFC9; }
+}
