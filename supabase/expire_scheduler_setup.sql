@@ -1,0 +1,44 @@
+-- ============================================================
+-- expire_scheduler_setup.sql  (NEW — created by the 2026-12-15 inspection)
+-- ============================================================
+-- Status: NEW / INACTIVE. Nothing in this file runs automatically;
+-- the two cron.schedule lines below are COMMENTED OUT on purpose.
+--
+-- Why this file exists:
+-- public.expire_unpaid_reservations() is defined in functions.sql
+-- (requires price-deadline fields) and moves stale
+-- 'awaiting_payment' reservations to 'expired', but nothing in the
+-- repository schedules it, so unpaid requests may never expire
+-- (inspection finding F-19).
+--
+-- To enable (manual, in the Supabase SQL Editor, AFTER functions.sql):
+--   1. Confirm the function exists:
+--        select proname from pg_proc where proname = 'expire_unpaid_reservations';
+--   2. Uncomment the two cron.schedule lines below (pg_cron is
+--      available on Supabase; ensure the extension is enabled:
+--      Database → Extensions → pg_cron).
+--   3. Run this file.
+--
+-- Idempotent: cron.schedule with the same job name replaces the
+-- existing schedule, so re-running after uncommenting is safe.
+-- ============================================================
+
+-- Expiry sweep every 10 minutes:
+-- select cron.schedule(
+--   'expire-unpaid-reservations',
+--   '*/10 * * * *',
+--   $$ select public.expire_unpaid_reservations(); $$
+-- );
+
+-- Optional: nightly retention cleanup for the notifications center
+-- (defined by notifications_center_migration.sql #12; only uncomment
+-- after #12 has been applied):
+-- select cron.schedule(
+--   'cleanup-old-notifications',
+--   '0 3 * * *',
+--   $$ select public.cleanup_old_notifications(90); $$
+-- );
+
+-- Verification query (run after enabling):
+-- select jobname, schedule, active from cron.job
+-- where jobname in ('expire-unpaid-reservations', 'cleanup-old-notifications');
