@@ -1,1 +1,33 @@
-<!doctype html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="theme-color" content="#0f766e"/><meta name="description" content="Discover student-friendly boarding houses near DOrSU."/><link rel="icon" type="image/svg+xml" href="/favicon.svg"/><meta property="og:title" content="DOrSU StayFinder"/><meta property="og:description" content="Discover student-friendly boarding houses near DOrSU."/><meta property="og:type" content="website"/><title>DOrSU StayFinder</title></head><body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="theme-color" content="#14532D"/>
+<meta name="description" content="Discover student-friendly boarding houses near DOrSU."/>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg"/>
+<meta property="og:title" content="DOrSU StayFinder"/>
+<meta property="og:description" content="Discover student-friendly boarding houses near DOrSU."/>
+<meta property="og:type" content="website"/>
+<title>DOrSU StayFinder</title>
+<script>
+  /* Pre-paint theme boot: apply stored choice, else OS preference, so the
+     first frame already uses the correct palette (no flash). Mirrors
+     resolveTheme() in src/lib/theme.js. */
+  try {
+    var t = localStorage.getItem('stayfinder-theme');
+    if (t !== 'dark' && t !== 'light') {
+      t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    document.documentElement.dataset.theme = t;
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', t === 'dark' ? '#0C1712' : '#14532D');
+  } catch (e) { document.documentElement.dataset.theme = 'light'; }
+</script>
+<style>html{background:#F8F3EA}html[data-theme="dark"]{background:#0C1712}</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module" src="/src/main.jsx"></script>
+</body>
+</html>

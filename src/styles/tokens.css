@@ -1,0 +1,235 @@
+/* DOrSU StayFinder design tokens — single source of truth for color.
+   Semantic names only; never reference raw hex values in components.
+   Light: warm ivory surfaces, dark-green structure, orange primary actions.
+   Dark: deep green-tinted charcoal, ivory text, lifted orange/gold.
+   Theme is selected by data-theme on <html> (see index.html boot script
+   and src/lib/theme.js). Old variable names (--ink, --teal, ...) are kept
+   as aliases during the migration; new code must use the semantic names. */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #F8F3EA;
+  --surface: #FFFDF8;
+  --surface-raised: #FFFFFF;
+  --surface-sunken: #EFE7D6;
+  --overlay: rgba(23, 32, 27, 0.55);
+
+  --text: #1D2B23;
+  --text-muted: #4E6055;
+  --text-subtle: #75857B;
+  --text-on-primary: #1D2B23;
+  --text-on-dark: #F6F0E0;
+
+  --primary: #E88732;
+  --primary-hover: #DB7E27;
+  --primary-active: #DB7E27;
+  --primary-subtle: #FBEAD3;
+  --primary-text: #9C520E;
+
+  --brand-green: #14532D;
+  --brand-green-hover: #0F4023;
+  --brand-green-strong: #0B3524;
+  --brand-green-soft: #E6EFE3;
+  --brand-green-text: #14532D;
+
+  --accent-gold: #B57F24;
+  --accent-gold-text: #8A5A00;
+  --accent-gold-soft: #F6EBCB;
+
+  --border: #E0D5BE;
+  --border-strong: #9A8663;
+  --focus-ring: #B45F13;
+  --focus-ring-on-dark: #F6F0E0;
+
+  --success: #1E7A46;
+  --success-soft: #E8F6ED;
+  --warning: #8A5A00;
+  --warning-soft: #FBF0D3;
+  --danger: #B3261E;
+  --danger-soft: #FDECEA;
+  --info: #3158D8;
+  --info-soft: #E9EEFD;
+
+  --state-cancelled: #7A3B36;
+  --state-cancelled-soft: #F3E7E3;
+  --state-expired: #5D6D66;
+  --state-expired-soft: #ECEFF1;
+
+  --map-available: #1E7A46;
+  --map-limited: #B57E10;
+  --map-full: #C93A3A;
+  --map-unavailable: #75808C;
+  --map-selected: #14532D;
+  --map-cluster-bg: #14532D;
+  --map-cluster-text: #F6F0E0;
+
+  --shadow-sm: 0 2px 8px rgba(20, 32, 28, 0.06);
+  --shadow-md: 0 10px 28px rgba(20, 32, 28, 0.10);
+  --shadow-lg: 0 22px 48px rgba(20, 32, 28, 0.16);
+
+  /* Legacy aliases (pre-token variable names still used across styles.css) */
+  --ink: var(--text);
+  --muted: var(--text-muted);
+  --line: var(--border);
+  --line-strong: var(--border-strong);
+  --soft: var(--surface-sunken);
+  --slate: var(--surface-sunken);
+  --teal: var(--brand-green);
+  --teal-dark: var(--brand-green-hover);
+  --teal-soft: var(--brand-green-soft);
+  --amber: var(--accent-gold);
+  --amber-dark: var(--accent-gold-text);
+  --amber-soft: var(--accent-gold-soft);
+  --warn: var(--warning);
+  --warn-soft: var(--warning-soft);
+  --blue: var(--info);
+  --shadow: var(--shadow-md);
+  --radius: 12px;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0C1712;
+  --surface: #13201A;
+  --surface-raised: #1A2B22;
+  --surface-sunken: #09110D;
+  --overlay: rgba(2, 6, 4, 0.70);
+
+  --text: #EDE6D3;
+  --text-muted: #A9BCAE;
+  --text-subtle: #7C9284;
+  --text-on-primary: #231303;
+  --text-on-dark: #F3EDDC;
+
+  --primary: #F0953F;
+  --primary-hover: #F7A95E;
+  --primary-active: #E07F26;
+  --primary-subtle: #3A2812;
+  --primary-text: #F6AC63;
+
+  --brand-green: #63BD85;
+  --brand-green-hover: #7CCB9B;
+  --brand-green-strong: #0E241A;
+  --brand-green-soft: #1D3327;
+  --brand-green-text: #7FD6A4;
+
+  --accent-gold: #D9AE4E;
+  --accent-gold-text: #E8C26A;
+  --accent-gold-soft: #332A15;
+
+  --border: #24382D;
+  --border-strong: #5F7D68;
+  --focus-ring: #F0953F;
+  --focus-ring-on-dark: #F0953F;
+
+  --success: #54C584;
+  --success-soft: #122A1E;
+  --warning: #E8B85E;
+  --warning-soft: #2E2410;
+  --danger: #EE7B72;
+  --danger-soft: #331B1E;
+  --info: #9DB4FF;
+  --info-soft: #1B2745;
+
+  --state-cancelled: #E0A49B;
+  --state-cancelled-soft: #2E1F1C;
+  --state-expired: #A9BCAE;
+  --state-expired-soft: #22302A;
+
+  --map-available: #54C584;
+  --map-limited: #E8B85E;
+  --map-full: #EE7B72;
+  --map-unavailable: #9AA8B5;
+  --map-selected: #EDE6D3;
+  --map-cluster-bg: #1C3326;
+  --map-cluster-text: #9FE3BC;
+
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 22px 48px rgba(0, 0, 0, 0.55);
+
+  /* Legacy aliases (pre-token variable names still used across styles.css) */
+  --ink: var(--text);
+  --muted: var(--text-muted);
+  --line: var(--border);
+  --line-strong: var(--border-strong);
+  --soft: var(--surface-sunken);
+  --slate: var(--surface-sunken);
+  --teal: var(--brand-green);
+  --teal-dark: var(--brand-green-hover);
+  --teal-soft: var(--brand-green-soft);
+  --amber: var(--accent-gold);
+  --amber-dark: var(--accent-gold-text);
+  --amber-soft: var(--accent-gold-soft);
+  --warn: var(--warning);
+  --warn-soft: var(--warning-soft);
+  --blue: var(--info);
+  --shadow: var(--shadow-md);
+  --radius: 12px;
+}
+
+/* Smooth but short theme transition (background/color/border only).
+   <body> itself is excluded: its background is already correct pre-paint
+   via the boot script, and transitioning it would leave it transparent
+   until the first frame in background tabs. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme] *,
+  html[data-theme] *::before,
+  html[data-theme] *::after {
+    transition-property: background-color, border-color, color, fill, stroke;
+    transition-duration: 200ms;
+    transition-timing-function: ease;
+  }
+  html[data-theme] > body {
+    transition: none;
+  }
+}
+
+/* Visible focus on every interactive element in both themes.
+   The surface halo keeps the ring legible even on orange primary buttons. */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--surface);
+}
+
+.topbar a:focus-visible,
+.topbar button:focus-visible,
+footer a:focus-visible,
+.sf-admin-sidebar a:focus-visible,
+.sf-admin-sidebar button:focus-visible {
+  outline-color: var(--focus-ring-on-dark);
+}
+
+::selection {
+  background: var(--primary-subtle);
+  color: var(--text);
+}
+
+/* Sun/Moon theme toggle (icon button in the topbar account group). */
+.theme-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+  color: var(--brand-green-text);
+  cursor: pointer;
+}
+
+.theme-toggle:hover {
+  background: var(--brand-green-soft);
+  color: var(--brand-green-text);
+}
