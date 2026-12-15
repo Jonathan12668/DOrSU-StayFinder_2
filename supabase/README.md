@@ -31,7 +31,9 @@ Apply only the files whose objects are not already in your project, in this orde
 
 21. `room_photos_migration.sql` — per-room photos: `room_photos` table (FK to `rooms`, `storage_path`, `position` 1–6, unique per room+position), BEFORE INSERT trigger capping 6 photos per room server-side, RLS mirroring `house_photos` (public when listing active; owner/admin manage), files in the existing public `property-photos` bucket at `{house_id}/{room_id}/{uuid}.webp`, plus an admin-delete storage policy. The app tolerates this table being absent (pre-migration) by treating rooms as photoless.
 
-Run 14–21 after 13, in order. All are idempotent or additive; re-running is safe.
+22. `profile_redesign_migration.sql` — profile pages redesign: `profiles` gains `avatar_url`, `cover_url`, `bio`, `course`, `year_level`, `highlights` (jsonb array, max 5) with column-level update grants (role/account_status/email stay non-updatable; student rows stay self/admin-readable under existing RLS); `boarding_houses` gains `cover_url`, `tagline`, `house_rules`; new public `profile-images` bucket (5 MB, jpeg/png/webp, own-folder writes). BH covers reuse `property-photos` at `{house_id}/cover/…`. Run after #20 and #21. The app tolerates these columns/bucket being absent (initials + branded default cover).
+
+Run 14–22 after 13, in order. All are idempotent or additive; re-running is safe.
 
 ### Applied status (as of the December 2026 remediation audit)
 
