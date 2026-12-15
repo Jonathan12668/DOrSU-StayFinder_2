@@ -182,12 +182,12 @@
 .sf-profile-item.is-selected{background:var(--brand-green-soft)}
 .sf-profile-item.level-full{--ring:var(--map-unavailable)}
 .sf-profile-item.level-unavailable{--ring:var(--map-unavailable)}
-.sf-profile-avatar{width:64px;height:64px;border-radius:50%;object-fit:cover;box-shadow:var(--shadow-sm), var(--shadow-sm);transition:box-shadow .18s,transform .18s}
-.sf-profile-item:hover .sf-profile-avatar{transform:scale(1.05)}
-.sf-profile-item.is-selected .sf-profile-avatar{box-shadow:var(--shadow-sm), var(--shadow-sm), var(--shadow-sm)}
-.sf-profile-item.level-unavailable .sf-profile-avatar{opacity:.65}
-.sf-profile-avatar-fallback{display:grid;place-items:center;background:var(--brand-green);color:var(--text-on-dark);font:800 20px Manrope,sans-serif}
-.sf-profile-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:.82rem;font-weight:700;line-height:1.3;text-align:center;max-width:100%}
+.sf-profile-row-avatar{width:64px;height:64px;border-radius:50%;object-fit:cover;box-shadow:var(--shadow-sm), var(--shadow-sm);transition:box-shadow .18s,transform .18s}
+.sf-profile-item:hover .sf-profile-row-avatar{transform:scale(1.05)}
+.sf-profile-item.is-selected .sf-profile-row-avatar{box-shadow:var(--shadow-sm), var(--shadow-sm), var(--shadow-sm)}
+.sf-profile-item.level-unavailable .sf-profile-row-avatar{opacity:.65}
+.sf-profile-row-avatar-fallback{display:grid;place-items:center;background:var(--brand-green);color:var(--text-on-dark);font:800 20px Manrope,sans-serif}
+.sf-profile-row-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:.82rem;font-weight:700;line-height:1.3;text-align:center;max-width:100%}
 @media(max-width:760px){.sf-profile-row-nav{display:none}.sf-profile-item{width:96px}}
 
 /* ===== Landing social-style property feed ===== */
@@ -260,7 +260,7 @@
 .sf-profile-item:focus-visible,.sf-preview-fav:focus-visible,
 .sf-selected-preview-close:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){
-  .sf-feed-card,.sf-profile-item,.sf-profile-avatar,.sf-feed-media img{transition:none!important}
+  .sf-feed-card,.sf-profile-item,.sf-profile-row-avatar,.sf-feed-media img{transition:none!important}
 }
 
 /* Legend: never stretch between top and bottom anchors */

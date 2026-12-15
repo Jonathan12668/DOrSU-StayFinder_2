@@ -642,11 +642,11 @@ export default function Discover() {
                         onBlur={() => setHoveredId(null)}
                       >
                         {property.avatar_url ? (
-                          <img className="sf-profile-avatar" src={property.avatar_url} alt="" loading="lazy" />
+                          <img className="sf-profile-row-avatar" src={property.avatar_url} alt="" loading="lazy" />
                         ) : (
-                          <span className="sf-profile-avatar sf-profile-avatar-fallback" aria-hidden="true">{initialsFor(property.house_name)}</span>
+                          <span className="sf-profile-row-avatar sf-profile-row-avatar-fallback" aria-hidden="true">{initialsFor(property.house_name)}</span>
                         )}
-                        <span className="sf-profile-name">{property.house_name}</span>
+                        <span className="sf-profile-row-name">{property.house_name}</span>
                       </button>
                     );
                   })}
