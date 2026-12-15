@@ -1637,3 +1637,159 @@ button.sf-mosaic-tile:focus-visible { outline: 2px solid var(--focus-ring); outl
 .sf-photo-viewer-stage { overflow: hidden; }
 .sf-photo-viewer-media { touch-action: none; transition: transform 0.18s ease; will-change: transform; }
 .sf-photo-viewer-media.is-zoomed { transition: none; cursor: grab; }
+
+/* Room photo uploader (owner room form, design A) + room cover thumbs.
+   Tokens only; works in light and dark themes. */
+.sf-spin { animation: spin 1s linear infinite; }
+.sf-room-photo-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 22px 16px;
+  border: 2px dashed var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-sunken);
+  color: var(--text-muted);
+  text-align: center;
+  font-size: 13px;
+}
+.sf-room-photo-dropzone.is-dragover {
+  border-color: var(--focus-ring);
+  background: var(--brand-green-soft);
+  color: var(--text);
+}
+.sf-room-photo-dropzone small { font-size: 11px; }
+.sf-room-photo-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 12px 0 8px;
+  font-size: 13px;
+}
+.sf-room-photo-count { font-weight: 800; color: var(--text); }
+.sf-room-photo-hint { color: var(--text-muted); font-size: 12px; }
+.sf-room-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.sf-room-photo-thumb {
+  position: relative;
+  margin: 0;
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+}
+.sf-room-photo-thumb.is-dragging { opacity: 0.55; }
+.sf-room-photo-thumb > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sf-room-photo-cover-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  background: var(--brand-green);
+  color: var(--text-on-dark);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+.sf-room-photo-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: var(--overlay);
+  color: var(--text-on-dark);
+  cursor: pointer;
+}
+.sf-room-photo-remove:disabled { opacity: 0.5; cursor: not-allowed; }
+.sf-room-photo-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  background: var(--overlay);
+}
+.sf-room-photo-progress i { display: block; height: 100%; background: var(--primary); transition: width 0.15s linear; }
+.sf-room-photo-failed {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--overlay);
+  color: var(--text-on-dark);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  padding: 8px;
+}
+.sf-room-photo-failed button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 8px;
+  padding: 5px 10px;
+  background: var(--surface);
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sf-room-photo-failed button:disabled { opacity: 0.55; cursor: not-allowed; }
+.sf-room-photo-actions {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  background: linear-gradient(transparent, var(--overlay));
+}
+.sf-room-photo-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  border-radius: 7px;
+  padding: 4px 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sf-room-photo-actions button:disabled { opacity: 0.45; cursor: not-allowed; }
+.sf-room-photo-make-cover { margin-left: auto; }
+.sf-room-thumb {
+  width: 58px;
+  height: 58px;
+  flex: none;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+}
+.sf-room-thumb-empty { display: grid; place-items: center; color: var(--text-muted); }
+.roomrow > div:nth-child(2) { flex: 1; min-width: 0; }
+@media (max-width: 480px) {
+  .sf-room-photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

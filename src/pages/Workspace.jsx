@@ -24,6 +24,7 @@ import {
   Users,
   Layers,
   ImagePlus,
+  ImageOff,
   ChevronLeft,
   ChevronRight,
   Star,
@@ -34,6 +35,8 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { useConfirm } from '../components/ConfirmDialog';
 import Notice from '../components/Notice';
+import RoomPhotoUploader from '../components/RoomPhotoUploader';
+import { fetchRoomPhotos } from '../lib/roomPhotos';
 import { ownerTotals, roomAvailability } from '../lib/analytics';
 import { DORSU_CENTER, formatDistance, hasValidCoordinates, haversineKm, initialsFor, parseCoordinatePair } from '../lib/map';
 import '../styles/discover-map.css';
@@ -846,9 +849,38 @@ function ManageRooms({ property, onClose, onRoomsChanged }) {
   });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [roomPhotos, setRoomPhotos] = useState({});
+  const [photoState, setPhotoState] = useState({ count: 0, uploading: false });
+  const [uploaderSession, setUploaderSession] = useState(0);
+  const uploaderRef = useRef(null);
+
+  // Room photos for cover thumbnails. Tolerates the room_photos table
+  // not existing yet (migration #21 unapplied) — rooms just show the
+  // placeholder thumb.
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const map = await fetchRoomPhotos((property.rooms || []).map((r) => r.id));
+      if (live) setRoomPhotos(map);
+    })();
+    return () => { live = false; };
+  }, [property]);
+
+  async function refreshRoomPhotos(roomIds) {
+    const map = await fetchRoomPhotos(roomIds);
+    setRoomPhotos((current) => {
+      const next = { ...current };
+      for (const id of roomIds) {
+        if (map[id]) next[id] = map[id];
+        else delete next[id];
+      }
+      return next;
+    });
+  }
 
   function resetForm() {
     setEditingRoomId('');
+    setUploaderSession((s) => s + 1);
     setForm({
       roomName: '',
       pricingType: 'per_room',
@@ -859,8 +891,10 @@ function ManageRooms({ property, onClose, onRoomsChanged }) {
     });
   }
 
-  function startEdit(room) {
+  async function startEdit(room) {
+    await refreshRoomPhotos([room.id]);
     setEditingRoomId(room.id);
+    setUploaderSession((s) => s + 1);
     setMessage('');
     setForm({
       roomName: room.room_name,
@@ -875,6 +909,10 @@ function ManageRooms({ property, onClose, onRoomsChanged }) {
   async function saveRoom(event) {
     event.preventDefault();
     if (!supabase) return;
+    if (photoState.uploading) {
+      setMessage('Please wait for the photo uploads to finish.');
+      return;
+    }
     setBusy(true);
     setMessage('');
 
@@ -889,6 +927,7 @@ function ManageRooms({ property, onClose, onRoomsChanged }) {
         external_occupied_units: Number(form.externalOccupiedUnits),
       };
 
+      let savedRoom;
       if (editingRoomId) {
         const { data, error } = await supabase
           .from('rooms')
@@ -897,6 +936,7 @@ function ManageRooms({ property, onClose, onRoomsChanged }) {
           .select('*')
           .single();
         if (error) throw error;
+        savedRoom = data;
         const nextRooms = rooms.map(r => (r.id === editingRoomId ? data : r));
         setRooms(nextRooms);
         onRoomsChanged(property.id, nextRooms);
@@ -907,10 +947,24 @@ function ManageRooms({ property, onClose, onRoomsChanged }) {
           .select('*')
           .single();
         if (error) throw error;
+        savedRoom = data;
         const nextRooms = [...rooms, data];
         setRooms(nextRooms);
         onRoomsChanged(property.id, nextRooms);
       }
+
+      // Upload staged photos and persist their order for the saved room.
+      // On failure the room stays saved and the form stays open (now in
+      // edit mode for a new room) so photos can be retried in place.
+      try {
+        await uploaderRef.current?.uploadStagedAndPersist(savedRoom.id);
+      } catch (photoError) {
+        if (!editingRoomId) setEditingRoomId(savedRoom.id);
+        await refreshRoomPhotos([savedRoom.id]);
+        setMessage(`Room saved, but its photos could not be uploaded (${friendlyError(photoError, 'upload failed')}). Press Retry on the photo, or save again.`);
+        return;
+      }
+      await refreshRoomPhotos([savedRoom.id]);
       resetForm();
     } catch (error) {
       console.error('[Workspace:saveRoom]', error);
@@ -930,6 +984,10 @@ function ManageRooms({ property, onClose, onRoomsChanged }) {
         setBusy(true);
         setMessage('');
         try {
+          const paths = (roomPhotos[room.id] || []).map((p) => p.storage_path).filter(Boolean);
+          if (paths.length) {
+            await supabase.storage.from('property-photos').remove(paths).catch(() => {});
+          }
           const { error } = await supabase.from('rooms').delete().eq('id', room.id);
           if (error) throw error;
           const nextRooms = rooms.filter(r => r.id !== room.id);
@@ -965,6 +1023,11 @@ function ManageRooms({ property, onClose, onRoomsChanged }) {
           <div className="roomlist">
             {rooms.map(room => (
               <div className="roomrow" key={room.id}>
+                {roomPhotos[room.id]?.[0]?.url ? (
+                  <img className="sf-room-thumb" src={roomPhotos[room.id][0].url} alt="" loading="lazy" />
+                ) : (
+                  <span className="sf-room-thumb sf-room-thumb-empty" aria-hidden="true"><ImageOff size={18} /></span>
+                )}
                 <div>
                   <b>{room.room_name}</b>
                   <small>
@@ -1054,14 +1117,27 @@ function ManageRooms({ property, onClose, onRoomsChanged }) {
               />
             </label>
           </div>
+          <div className="sf-owner-room-heading">
+            <b>Room photos</b>
+            <small>Up to 6 photos — rooms with photos stand out to students. Optional; the first photo is the cover.</small>
+          </div>
+          <RoomPhotoUploader
+            ref={uploaderRef}
+            propertyId={property.id}
+            roomId={editingRoomId || null}
+            existingPhotos={editingRoomId ? (roomPhotos[editingRoomId] || []) : []}
+            sessionKey={uploaderSession}
+            disabled={busy}
+            onItemsChange={setPhotoState}
+          />
           <div className="sf-owner-dialog-actions">
             {editingRoomId && (
               <button type="button" className="btn ghost" disabled={busy} onClick={resetForm}>
                 Cancel edit
               </button>
             )}
-            <button type="submit" className="btn primary" disabled={busy}>
-              <Plus size={16} /> {busy ? 'Saving…' : editingRoomId ? 'Update room' : 'Add room'}
+            <button type="submit" className="btn primary" disabled={busy || photoState.uploading}>
+              <Plus size={16} /> {busy ? 'Saving…' : photoState.uploading ? 'Uploading photos…' : editingRoomId ? 'Update room' : 'Add room'}
             </button>
           </div>
         </form>
