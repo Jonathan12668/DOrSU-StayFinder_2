@@ -1440,3 +1440,25 @@ input[type="checkbox"],input[type="radio"]{min-height:auto;width:20px;height:20p
   .landing-header{flex-wrap:wrap;row-gap:10px}
   .landing-header .landing-search{order:3;flex:1 1 100%}
 }
+
+/* ===== Landing header Filters (popover / bottom sheet) ===== */
+.landing-filters{position:relative;flex:0 0 auto}
+.landing-filters-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 16px;border:1.5px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font-weight:700;font-size:.9rem;cursor:pointer;transition:border-color .18s,background .18s}
+.landing-filters-btn:hover{border-color:var(--teal);background:var(--teal-soft)}
+.landing-filters-btn:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.landing-filters-count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--teal);color:#fff;font-size:.72rem;font-weight:800}
+.landing-filters-backdrop{position:fixed;inset:0;z-index:60;border:0;background:transparent;cursor:default}
+.landing-filters-panel{position:absolute;top:calc(100% + 10px);right:0;z-index:61;width:min(310px,calc(100vw - 32px));display:grid;gap:14px;padding:18px;border:1px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:0 24px 60px rgba(9,40,38,.25)}
+.landing-filters-field{display:grid;gap:7px;font-size:.82rem;font-weight:700;color:var(--ink)}
+.landing-filters-field select{height:44px;border:1.5px solid var(--line);border-radius:11px;background:var(--surface);color:var(--ink);padding:0 12px;font-size:.95rem;cursor:pointer}
+.landing-filters-field select:focus{border-color:var(--teal);outline:0;box-shadow:0 0 0 3px var(--teal-soft)}
+.landing-filters-actions{display:flex;gap:10px;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:14px}
+.landing-filters-done{min-height:44px}
+@media(max-width:760px){
+  .landing-header .landing-filters{order:4}
+  .landing-header .landing-filters-btn{width:44px;padding:0}
+  .landing-header .landing-filters-btn span{display:none}
+  .landing-header .landing-filters-btn .landing-filters-count{display:inline-grid}
+  .landing-filters-backdrop{background:rgba(9,30,35,.45)}
+  .landing-filters-panel{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;border-radius:20px 20px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom))}
+}

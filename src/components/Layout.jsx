@@ -1,7 +1,8 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
-import { Compass, Heart, CalendarDays, Building2, ShieldCheck, LogOut, Menu, X, CircleUserRound, ClipboardCheck, Search, ArrowRight } from 'lucide-react';
+import { Compass, Heart, CalendarDays, Building2, ShieldCheck, LogOut, Menu, X, CircleUserRound, ClipboardCheck, Search, ArrowRight, SlidersHorizontal } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { supabase } from '../lib/supabase';
 import NotificationBell from './NotificationBell';
 
 // Landing-only search: writes the shared `q` URL param that Discover
@@ -65,6 +66,179 @@ function LandingSearch() {
         <ArrowRight size={17} aria-hidden="true" />
       </button>
     </form>
+  );
+}
+
+// Landing-only Filters button + panel (popover on desktop, bottom sheet
+// on mobile). Writes barangay/avail/sort URL params that Discover derives
+// its filters from. Barangay options load lazily on first open.
+function LandingFilters() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [open, setOpen] = useState(false);
+  const [areas, setAreas] = useState(null);
+  const buttonRef = useRef(null);
+  const panelRef = useRef(null);
+  const firstFieldRef = useRef(null);
+
+  const barangay = searchParams.get('barangay') || '';
+  const availability = searchParams.get('avail') || 'all';
+  const sort = searchParams.get('sort') || 'newest';
+  const activeCount = [barangay, availability !== 'all', sort !== 'newest'].filter(Boolean).length;
+
+  useEffect(() => {
+    if (!open || areas !== null || !supabase) return undefined;
+    let live = true;
+    supabase
+      .from('boarding_houses')
+      .select('barangay')
+      .eq('listing_status', 'active')
+      .then(({ data }) => {
+        if (!live) return;
+        const unique = [...new Set((data || []).map((row) => row.barangay).filter(Boolean))].sort();
+        setAreas(unique);
+      });
+    return () => { live = false; };
+  }, [open, areas]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const focusTimer = window.setTimeout(() => firstFieldRef.current?.focus(), 30);
+    const onKey = (event) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  function update(key, value) {
+    setSearchParams((prev) => {
+      const params = new URLSearchParams(prev);
+      if (value) params.set(key, value);
+      else params.delete(key);
+      return params;
+    }, { replace: true });
+  }
+
+  function clearAll() {
+    setSearchParams((prev) => {
+      const params = new URLSearchParams(prev);
+      params.delete('barangay');
+      params.delete('avail');
+      params.delete('sort');
+      return params;
+    }, { replace: true });
+  }
+
+  function handlePanelKeyDown(event) {
+    if (event.key !== 'Tab' || !panelRef.current) return;
+    const focusables = panelRef.current.querySelectorAll(
+      'select, button:not([disabled]), [href], input:not([disabled])',
+    );
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  const barangayOptions = areas || (barangay ? [barangay] : []);
+
+  return (
+    <div className="landing-filters">
+      <button
+        ref={buttonRef}
+        type="button"
+        className="landing-filters-btn"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={activeCount ? `Filters, ${activeCount} active` : 'Filters'}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <SlidersHorizontal size={17} aria-hidden="true" />
+        <span>Filters</span>
+        {activeCount > 0 && (
+          <span className="landing-filters-count" aria-hidden="true">{activeCount}</span>
+        )}
+      </button>
+      {open && (
+        <>
+          <button
+            type="button"
+            className="landing-filters-backdrop"
+            aria-label="Close filters"
+            onClick={() => setOpen(false)}
+          />
+          <div
+            ref={panelRef}
+            className="landing-filters-panel"
+            role="dialog"
+            aria-label="Filters"
+            onKeyDown={handlePanelKeyDown}
+          >
+            <label className="landing-filters-field">
+              <span>Barangay</span>
+              <select
+                ref={firstFieldRef}
+                value={barangay}
+                aria-label="Filter by barangay"
+                onChange={(event) => update('barangay', event.target.value || null)}
+              >
+                <option value="">All locations</option>
+                {barangayOptions.map((area) => (
+                  <option key={area} value={area}>{area}</option>
+                ))}
+              </select>
+            </label>
+            <label className="landing-filters-field">
+              <span>Availability</span>
+              <select
+                value={availability}
+                aria-label="Filter by availability"
+                onChange={(event) => update('avail', event.target.value === 'all' ? null : event.target.value)}
+              >
+                <option value="all">All properties</option>
+                <option value="available">Available properties</option>
+                <option value="limited">Limited availability</option>
+                <option value="full">Fully occupied</option>
+                <option value="unavailable">Unavailable</option>
+              </select>
+            </label>
+            <label className="landing-filters-field">
+              <span>Sort by</span>
+              <select
+                value={sort}
+                aria-label="Sort properties"
+                onChange={(event) => update('sort', event.target.value === 'newest' ? null : event.target.value)}
+              >
+                <option value="newest">Newest listings</option>
+                <option value="nearest">Nearest to DOrSU</option>
+                <option value="price-asc">Lowest price</option>
+                <option value="rating-desc">Highest rated</option>
+              </select>
+            </label>
+            <div className="landing-filters-actions">
+              <button type="button" className="reset-btn" onClick={clearAll} disabled={activeCount === 0}>
+                Clear all
+              </button>
+              <button type="button" className="btn primary landing-filters-done" onClick={() => setOpen(false)}>
+                Done
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -133,6 +307,7 @@ export default function Layout({ children }) {
           )}
         </nav>
         {isLanding && <LandingSearch />}
+        {isLanding && <LandingFilters />}
         <div className="account">
           {user ? (
             <>
