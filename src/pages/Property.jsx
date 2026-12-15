@@ -30,7 +30,7 @@ import PhotoMosaic from '../components/PhotoMosaic';
 import ProfileHeader from '../components/ProfileHeader';
 import ProfileTabs from '../components/ProfileTabs';
 import InfoCard from '../components/InfoCard';
-import { fetchRoomPhotos, roomMosaicPhotos, roomPhotoUrl } from '../lib/roomPhotos';
+import { fetchRoomPhotos, roomPostPhotos, roomPhotoUrl } from '../lib/roomPhotos';
 
 const money = n => `₱${Number(n || 0).toLocaleString('en-PH')}`;
 
@@ -585,7 +585,7 @@ export default function Property() {
   }
   const selectedRoomRequest = findActiveRequest(myActiveRequests, room);
   const selectedRoom = rooms.find((r) => r.id === room) || null;
-  const selectedRoomPhotos = roomMosaicPhotos(selectedRoom, h?.house_name || '');
+  const selectedRoomPhotos = roomPostPhotos(selectedRoom, h || {});
 
   if (!h) {
     return (
@@ -917,7 +917,7 @@ export default function Property() {
               {roomInfo.length ? (
                 <div className="sf-prop-roomlist">
                   {visibleRoomInfo.map(({ room: r, availability }) => {
-                    const photos = roomMosaicPhotos(r, h.house_name);
+                    const photos = roomPostPhotos(r, h);
                     const activeRequest = findActiveRequest(myActiveRequests, r.id);
                     return (
                     <article className="sf-prop-roomrow" key={r.id}>
@@ -926,15 +926,13 @@ export default function Property() {
                         <p>
                           {String(r.pricing_type || '').replaceAll('_', ' ')} · Capacity {r.capacity} · {availability.availableUnits} of {availability.totalUnits} units available
                         </p>
-                        {photos.length > 0 && (
-                          <PhotoMosaic
-                            className="sf-prop-room-mosaic"
-                            photos={photos}
-                            aspect="16 / 10"
-                            placeholderLabel={`No photos for ${r.room_name}`}
-                            onOpen={(index) => setRoomViewer({ photos, index })}
-                          />
-                        )}
+                        <PhotoMosaic
+                          className="sf-prop-room-mosaic"
+                          photos={photos}
+                          aspect={photos.length ? '16 / 10' : '21 / 9'}
+                          placeholderLabel={`No photos yet for ${r.room_name}`}
+                          onOpen={(index) => setRoomViewer({ photos, index })}
+                        />
                         {isOwnListing ? (
                           <Link className="btn ghost sf-prop-room-cta" to="/owner/reservations">View requests</Link>
                         ) : activeRequest ? (

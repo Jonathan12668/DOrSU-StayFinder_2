@@ -913,6 +913,10 @@ function ManageRooms({ property, onClose, onRoomsChanged }) {
       setMessage('Please wait for the photo uploads to finish.');
       return;
     }
+    if (!photoState.count) {
+      setMessage('Add at least one photo — every room post needs a picture.');
+      return;
+    }
     setBusy(true);
     setMessage('');
 
@@ -1119,7 +1123,7 @@ function ManageRooms({ property, onClose, onRoomsChanged }) {
           </div>
           <div className="sf-owner-room-heading">
             <b>Room photos</b>
-            <small>Up to 6 photos — rooms with photos stand out to students. Optional; the first photo is the cover.</small>
+            <small>Required — every room post needs at least one picture. Up to 6 photos; the first is the cover.</small>
           </div>
           <RoomPhotoUploader
             ref={uploaderRef}

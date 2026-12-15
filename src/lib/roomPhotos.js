@@ -64,12 +64,10 @@ export function roomMosaicPhotos(room, houseName = '') {
   }));
 }
 
-// Mosaic tiles for a Discover feed card (one house). Source priority:
-// the house gallery (house_photos, with cover_image first when set),
-// otherwise the first room (in list order) that has photos. URLs are
-// de-duplicated and capped at the room-photo maximum. Returns [] when
-// the house has no photos at all (caller shows the placeholder).
-export function houseMosaicPhotos(property) {
+// Tiles from the house gallery only (cover_image first when set,
+// then house_photos in sort order). URLs de-duplicated, capped at
+// the room-photo maximum. Returns [] when the house gallery is empty.
+export function houseGalleryPhotos(property) {
   if (!property) return [];
   const houseName = property.house_name || '';
   const seen = new Set();
@@ -90,18 +88,34 @@ export function houseMosaicPhotos(property) {
   for (const photo of gallery) {
     push(roomPhotoUrl(photo.image_path || photo.url || ''), `${houseName} photo`);
   }
-  if (tiles.length) {
-    return tiles.map((tile, index) => ({
-      ...tile,
-      alt: tile.alt === `${houseName} cover photo`
-        ? tile.alt
-        : `Photo ${index + 1} of ${tiles.length} at ${houseName}`,
-    }));
-  }
+  return tiles.map((tile, index) => ({
+    ...tile,
+    alt: tile.alt === `${houseName} cover photo`
+      ? tile.alt
+      : `Photo ${index + 1} of ${tiles.length} at ${houseName}`,
+  }));
+}
+
+// Mosaic tiles for a Discover feed card (one house). Source priority:
+// the house gallery, otherwise the first room (in list order) that
+// has photos. Returns [] when the house has no photos at all (caller
+// shows the placeholder).
+export function houseMosaicPhotos(property) {
+  if (!property) return [];
+  const galleryTiles = houseGalleryPhotos(property);
+  if (galleryTiles.length) return galleryTiles;
 
   for (const room of property.rooms || []) {
-    const roomTiles = roomMosaicPhotos(room, houseName);
+    const roomTiles = roomMosaicPhotos(room, property.house_name || '');
     if (roomTiles.length) return roomTiles;
   }
   return [];
+}
+
+// Picture for one room post: the room's own photos first, otherwise
+// the house gallery (never another room's photos). Returns [] only
+// when neither exists (caller renders the placeholder tile).
+export function roomPostPhotos(room, property) {
+  const own = roomMosaicPhotos(room, property?.house_name || '');
+  return own.length ? own : houseGalleryPhotos(property);
 }
