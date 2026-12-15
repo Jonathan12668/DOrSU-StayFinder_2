@@ -2255,3 +2255,23 @@ img.sf-edit-avatar-preview { border: 2px solid var(--surface); }
 }
 .user-label > span { display: block; }
 .user-label small { display: block; }
+
+/* BH public page (profile layout): reserve panel only on Posts, feed CTAs */
+.sf-profile-bodygrid:not([data-tab="posts"]) .sf-prop-reserve { display: none !important; }
+.sf-profile-bodygrid .sf-prop-reserve { scroll-margin-top: 150px; }
+.sf-profile-bodygrid .sf-prop-reserve:focus { outline: none; }
+.sf-profile-bodygrid .sf-prop-roomlist:empty { display: none; }
+.sf-prop-room-cta { margin-top: 12px; }
+.sf-profile-bodygrid[data-view="grid"] .sf-prop-room-cta { width: 100%; }
+.sf-profile-bodygrid .detail-main .sf-prop-main { padding-top: 0; }
+.sf-profile-bodygrid .sf-prop-main section:first-child { margin-top: 0; }
+.sf-profile-name { text-align: left; }
+/* Reserve panel sits under the left info cards so the Posts feed starts
+   at the top of the right column (wireframe layout). */
+.sf-profile-bodygrid .sf-prop-reserve { grid-column: 1; grid-row: 2; }
+.sf-profile-bodygrid[data-tab="posts"] .detail-main { grid-row: 1 / span 2; }
+@media (max-width: 1023px) {
+  .sf-profile-bodygrid .sf-prop-reserve { grid-column: 1; grid-row: 2; }
+  .sf-profile-bodygrid[data-tab="posts"] .detail-main { grid-row: 3; }
+  .sf-profile-bodygrid:not([data-tab="posts"]) .detail-main { grid-row: 2; }
+}

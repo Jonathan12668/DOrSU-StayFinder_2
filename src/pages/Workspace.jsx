@@ -1,7 +1,7 @@
 import { friendlyError } from '../lib/errorMessage';
 import { cssVar } from '../lib/theme';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   MapPin,
   Search,
@@ -1212,6 +1212,7 @@ export default function Workspace({ role }) {
   const { user, profile } = useAuth();
   const { confirm } = useConfirm();
   const location = useLocation();
+  const navigate = useNavigate();
   const ownerSection = location.pathname.replace('/owner', '').split('/')[1] || 'overview';
   const [rows, setRows] = useState([]);
   const [stats, setStats] = useState({});
@@ -1280,6 +1281,21 @@ export default function Workspace({ role }) {
     load();
     return () => { live = false; };
   }, [role, user, reload]);
+
+  // Deep link from the public-page composer (/owner/rooms?new=1&house=<id>):
+  // open the room form for that house (or the first house) once rows load,
+  // then clear the params so closing the dialog doesn't reopen it.
+  useEffect(() => {
+    if (role !== 'owner' || ownerSection !== 'rooms' || managingRooms) return;
+    const params = new URLSearchParams(location.search);
+    if (params.get('new') !== '1' || !rows.length) return;
+    const target = rows.find((house) => house.id === params.get('house')) || rows[0];
+    setManagingRooms(target);
+    params.delete('new');
+    params.delete('house');
+    const query = params.toString();
+    navigate(`${location.pathname}${query ? `?${query}` : ''}`, { replace: true });
+  }, [role, ownerSection, location.search, location.pathname, rows, managingRooms, navigate]);
 
   function handleSaved(id, point) {
     setRows(current => current.map(row => row.id === id ? { ...row, latitude: point[0], longitude: point[1] } : row));

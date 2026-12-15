@@ -5,14 +5,16 @@ import 'leaflet/dist/leaflet.css';
 import {
   MapPin, Heart, CalendarDays, ArrowLeft, ShieldCheck, Star, Check, House, Users, Clock3, X,
   BedDouble, Car, ChevronLeft, ChevronRight, Droplets, Eye, KeyRound, LayoutGrid, Phone,
-  Share2, Shirt, CookingPot, Wifi, Navigation, Flag, CheckCircle2,
+  Share2, Shirt, CookingPot, Wifi, Navigation, Flag, CheckCircle2, PencilLine, List, ImagePlus,
 } from 'lucide-react';
 import { hasStayedThreeDays } from '../lib/rating';
 import { assertPageSession } from '../lib/sessionGuard';
 import { roomAvailability } from '../lib/analytics';
 import { groupFacilities } from '../lib/facilities';
 import { REVIEW_SORTS, sortReviews, summarizeReviews } from '../lib/propertyReviews';
-import { DORSU_CENTER, DORSU_LABEL, formatDistance, haversineKm, routeToDorsuUrl } from '../lib/map';
+import { DORSU_CENTER, DORSU_LABEL, formatDistance, haversineKm, initialsFor, routeToDorsuUrl } from '../lib/map';
+import { COVER_OUTPUT, removeStorageObjects, storagePathFromPublicUrl, uploadProfileBlob } from '../lib/profileImages';
+import { validateImageFile } from '../lib/imageProcessing';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import Notice from '../components/Notice';
@@ -25,7 +27,11 @@ import {
 } from '../lib/reservationRequest';
 import PhotoViewer from '../components/PhotoViewer';
 import PhotoMosaic from '../components/PhotoMosaic';
-import { fetchRoomPhotos, roomMosaicPhotos } from '../lib/roomPhotos';
+import ProfileHeader from '../components/ProfileHeader';
+import ProfileTabs from '../components/ProfileTabs';
+import InfoCard from '../components/InfoCard';
+import ImageCropDialog from '../components/ImageCropDialog';
+import { fetchRoomPhotos, roomMosaicPhotos, roomPhotoUrl } from '../lib/roomPhotos';
 
 const money = n => `₱${Number(n || 0).toLocaleString('en-PH')}`;
 
@@ -130,6 +136,172 @@ function Stars({ value, size = 16 }) {
   );
 }
 
+const BH_COVER_BUCKET = 'property-photos';
+
+function bhCoverExtension(blob) {
+  return blob?.type === 'image/png' ? 'png' : blob?.type === 'image/jpeg' ? 'jpg' : 'webp';
+}
+
+// Owner-only editor for the public boarding-house page identity:
+// cover photo (3:1 crop, migration #22 cover_url), one-line tagline
+// and house rules. Kept on this page (not the Workspace listing form)
+// so the app degrades cleanly before #22 is applied — saving then
+// shows an actionable migration message instead of a broken form.
+function BoardingHouseEditorDialog({ house, onClose, onSaved }) {
+  const [tagline, setTagline] = useState(house.tagline || '');
+  const [houseRules, setHouseRules] = useState(house.house_rules || '');
+  const [coverBlob, setCoverBlob] = useState(null);
+  const [pendingFile, setPendingFile] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(null);
+  const fileInputRef = useRef(null);
+
+  const coverPreview = useMemo(
+    () => (coverBlob ? URL.createObjectURL(coverBlob) : roomPhotoUrl(house.cover_url || house.cover_image || '')),
+    [coverBlob, house.cover_url, house.cover_image],
+  );
+  useEffect(() => {
+    if (!coverBlob) return undefined;
+    return () => URL.revokeObjectURL(coverPreview);
+  }, [coverBlob, coverPreview]);
+
+  function pickCover(file) {
+    setError('');
+    if (!file) return;
+    const problem = validateImageFile(file);
+    if (problem) { setError(problem); return; }
+    setPendingFile(file);
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    if (busy) return;
+    setError('');
+    if (tagline.trim().length > 80) { setError('Tagline must be 80 characters or fewer.'); return; }
+    if (houseRules.trim().length > 1000) { setError('House rules must be 1,000 characters or fewer.'); return; }
+    if (!supabase) { setError('Supabase is not configured.'); return; }
+    setBusy(true);
+    try {
+      await assertPageSession();
+      const stamp = Date.now();
+      const updates = {
+        tagline: tagline.trim() || null,
+        house_rules: houseRules.trim() || null,
+      };
+      let uploadedPath = null;
+      if (coverBlob) {
+        uploadedPath = `${house.id}/cover/cover-${stamp}.${bhCoverExtension(coverBlob)}`;
+        updates.cover_url = await uploadProfileBlob({
+          bucket: BH_COVER_BUCKET,
+          path: uploadedPath,
+          blob: coverBlob,
+          onProgress: (f) => setProgress(f),
+        });
+      }
+      setProgress(null);
+      const { data, error: updateError } = await supabase
+        .from('boarding_houses')
+        .update(updates)
+        .eq('id', house.id)
+        .select('id')
+        .maybeSingle();
+      if (updateError) {
+        if (/42703|column|schema cache|does not exist/i.test(`${updateError.message} ${updateError.code || ''}`)) {
+          throw new Error('Saving the page cover, tagline and house rules needs the profile redesign database migration. Run supabase/profile_redesign_migration.sql (#22) in the Supabase SQL Editor, then try again.', { cause: updateError });
+        }
+        throw updateError;
+      }
+      if (!data) throw new Error('No changes were saved. Reload the page and try again.');
+      const oldPath = storagePathFromPublicUrl(house.cover_url, BH_COVER_BUCKET);
+      if (oldPath && uploadedPath && oldPath !== uploadedPath) removeStorageObjects(BH_COVER_BUCKET, [oldPath]);
+      onSaved(updates);
+      toast('Boarding house page updated.', 'success');
+      onClose();
+    } catch (err) {
+      setError(err.message || 'Unable to save the boarding house page.');
+    } finally {
+      setBusy(false);
+      setProgress(null);
+    }
+  }
+
+  return (
+    <>
+      <div
+        className="sf-crop-backdrop"
+        role="presentation"
+        onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}
+      >
+        <section className="sf-crop-dialog sf-profile-dialog" role="dialog" aria-modal="true" aria-labelledby="sf-bh-editor-title">
+          <h2 id="sf-bh-editor-title">Edit boarding house page</h2>
+          <p className="muted">These details appear at the top of your public page — students see them before the rooms.</p>
+          {error && <Notice type="error">{error}</Notice>}
+          <form className="form" onSubmit={save}>
+            <div className="sf-edit-media-row">
+              {coverPreview
+                ? <img className="sf-edit-cover-preview" src={coverPreview} alt="" />
+                : <span className="sf-edit-cover-preview" aria-hidden="true" />}
+              <span>
+                <button type="button" className="btn ghost" onClick={() => fileInputRef.current?.click()} disabled={busy}><ImagePlus size={15} aria-hidden="true" /> Change cover photo</button>
+                <small>Wide banner crop · JPG/PNG/WebP · 5 MB max · auto-compressed</small>
+              </span>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sf-avatar-input"
+                aria-label="Upload boarding house cover photo"
+                onChange={(e) => { pickCover(e.target.files?.[0]); e.target.value = ''; }}
+              />
+            </div>
+            <label>
+              Tagline <small>Optional · shown under the house name</small>
+              <input value={tagline} onChange={(e) => setTagline(e.target.value)} maxLength={80} disabled={busy} placeholder="Quiet, student-friendly dormitel near DOrSU…" autoFocus />
+            </label>
+            <label>
+              House rules <small>Optional · shown in About</small>
+              <textarea value={houseRules} onChange={(e) => setHouseRules(e.target.value)} maxLength={1000} rows={4} disabled={busy} placeholder={'Quiet hours 10 PM–6 AM\nNo smoking indoors\nGuests register at the front desk'} />
+            </label>
+            {progress !== null && (
+              <div>
+                <small>Uploading cover photo…</small>
+                <div className="sf-profile-progress" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}>
+                  <span style={{ width: `${Math.round(progress * 100)}%` }} />
+                </div>
+              </div>
+            )}
+            <div className="sf-crop-actions">
+              <button type="button" className="btn ghost" onClick={onClose} disabled={busy}>Cancel</button>
+              <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
+            </div>
+          </form>
+        </section>
+      </div>
+      {pendingFile && (
+        <ImageCropDialog
+          file={pendingFile}
+          aspect={3}
+          outputWidth={COVER_OUTPUT.width}
+          outputHeight={COVER_OUTPUT.height}
+          title="Reposition cover photo"
+          onConfirm={(blob) => { setCoverBlob(blob); setPendingFile(null); }}
+          onClose={() => setPendingFile(null)}
+        />
+      )}
+    </>
+  );
+}
+
+const PROPERTY_TABS = [
+  { id: 'posts', label: 'Posts' },
+  { id: 'about', label: 'About' },
+  { id: 'photos', label: 'Photos' },
+  { id: 'facilities', label: 'Facilities' },
+  { id: 'location', label: 'Location' },
+  { id: 'reviews', label: 'Reviews' },
+];
+
 export default function Property() {
   const { id } = useParams();
   const { user, profile } = useAuth();
@@ -165,8 +337,21 @@ export default function Property() {
   const [reviewSort, setReviewSort] = useState('newest');
   const [shareNote, setShareNote] = useState('');
   const [reportTarget, setReportTarget] = useState(null);
+  const [feedFilter, setFeedFilter] = useState('all');
+  const [pricingFilter, setPricingFilter] = useState('all');
+  const [feedView, setFeedView] = useState('list');
+  const [bhEditorOpen, setBhEditorOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
+  const [activeTab, setActiveTab] = useState(() => {
+    const t = new URLSearchParams(location.search).get('tab');
+    return PROPERTY_TABS.some((tab) => tab.id === t) ? t : 'posts';
+  });
+
+  useEffect(() => {
+    const t = new URLSearchParams(location.search).get('tab');
+    if (PROPERTY_TABS.some((tab) => tab.id === t)) setActiveTab(t);
+  }, [location.search]);
 
   function openReport(targetType, targetId, targetLabel) {
     if (!user) {
@@ -177,6 +362,7 @@ export default function Property() {
   }
   const mapRef = useRef(null);
   const mapInstanceRef = useRef(null);
+  const reserveRef = useRef(null);
 
   useEffect(() => {
     let live = true;
@@ -371,10 +557,19 @@ export default function Property() {
     return () => { map.remove(); mapInstanceRef.current = null; };
   }, [h]);
 
+  // The map mounts while its tab may be hidden (display:none), which
+  // leaves Leaflet with a 0-size viewport. Re-measure once the
+  // Location tab becomes visible.
+  useEffect(() => {
+    if (activeTab !== 'location') return undefined;
+    const timer = window.setTimeout(() => mapInstanceRef.current?.invalidateSize(), 80);
+    return () => window.clearTimeout(timer);
+  }, [activeTab]);
+
   const photos = useMemo(() => (h?.house_photos || []).slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)), [h]);
   const gallery = useMemo(() => {
     if (!h) return [];
-    return [h.cover_image, ...photos.map(x => x.image_path)].filter((x, i, a) => x && a.indexOf(x) === i);
+    return [roomPhotoUrl(h.cover_image), ...photos.map(x => roomPhotoUrl(x.image_path))].filter((x, i, a) => x && a.indexOf(x) === i);
   }, [h, photos]);
   const amenities = useMemo(() => (h?.house_amenities || []).map(x => x.amenities).filter(Boolean), [h]);
   const facilityGroups = useMemo(() => groupFacilities(amenities), [amenities]);
@@ -387,6 +582,20 @@ export default function Property() {
   );
   const totalAvailable = roomInfo.reduce((sum, x) => sum + x.availability.availableUnits, 0);
   const lowestPrice = rooms.length ? Math.min(...rooms.map(r => Number(r.price || 0))) : null;
+  const pricingTypes = useMemo(
+    () => [...new Set(rooms.map((r) => r.pricing_type).filter(Boolean))],
+    [rooms],
+  );
+  const visibleRoomInfo = roomInfo.filter(({ room: r, availability }) => (
+    (feedFilter !== 'available' || availability.availableUnits > 0)
+    && (pricingFilter === 'all' || r.pricing_type === pricingFilter)
+  ));
+
+  function goToReserve(roomId) {
+    if (roomId) setRoom(roomId);
+    setActiveTab('posts');
+    window.setTimeout(() => reserveRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+  }
   const selectedRoomRequest = findActiveRequest(myActiveRequests, room);
   const selectedRoom = rooms.find((r) => r.id === room) || null;
   const selectedRoomPhotos = roomMosaicPhotos(selectedRoom, h?.house_name || '');
@@ -410,65 +619,181 @@ export default function Property() {
   const isOwnListing = profile?.role === 'owner' && h.owner_id === user?.id;
   const hasCoords = Number.isFinite(Number(h.latitude)) && Number.isFinite(Number(h.longitude)) && !(Number(h.latitude) === 0 && Number(h.longitude) === 0);
   const activePhoto = gallery[Math.min(galleryIndex, Math.max(gallery.length - 1, 0))];
+  const coverSrc = h.cover_url || gallery[0] || undefined;
+  const highestPrice = rooms.length ? Math.max(...rooms.map(r => Number(r.price || 0))) : null;
+  const priceRange = lowestPrice === null ? null
+    : lowestPrice === highestPrice ? money(lowestPrice)
+      : `${money(lowestPrice)}–${money(highestPrice)}`;
+  const introDescription = description.length > 240 ? `${description.slice(0, 240).trimEnd()}…` : description;
+  const fullAddress = [h.address, h.barangay].filter(Boolean).join(', ');
 
   return (
     <section className="section property-detail-section sf-prop-page">
       <Link className="backlink" to="/"><ArrowLeft size={16} /> Back to listings</Link>
 
-      <header className="sf-prop-header">
-        <div className="sf-prop-header-main">
-          <h1>{h.house_name}</h1>
-          <p className="sf-prop-address"><MapPin size={17} aria-hidden="true" />{h.address}{h.barangay ? `, ${h.barangay}` : ''}</p>
-          <div className="sf-prop-header-meta">
-            <span className="sf-prop-pill">
-              {h.location_verified
-                ? <><ShieldCheck size={15} aria-hidden="true" /> Location verified</>
-                : 'Listed on StayFinder'}
-            </span>
+      <ProfileHeader
+        coverSrc={coverSrc}
+        coverAlt={`${h.house_name} cover photo`}
+        avatarSrc={h.avatar_url || undefined}
+        avatarAlt={`${h.house_name} logo`}
+        initials={initialsFor(h.house_name)}
+        name={h.house_name}
+        badge={h.location_verified ? (<><ShieldCheck size={13} aria-hidden="true" /> Location verified</>) : undefined}
+        roleLine={['Boarding house', h.barangay].filter(Boolean).join(' · ')}
+        bio={h.tagline || undefined}
+        stats={(
+          <>
             {reviewSummary.count > 0 && (
-              <span className="sf-prop-pill rating">
-                <Star size={15} fill="currentColor" aria-hidden="true" /> {reviewSummary.average.toFixed(1)} ({reviewSummary.count} review{reviewSummary.count === 1 ? '' : 's'})
-              </span>
+              <span><Star size={14} fill="currentColor" aria-hidden="true" /> <b>{reviewSummary.average.toFixed(1)}</b> ({reviewSummary.count} review{reviewSummary.count === 1 ? '' : 's'})</span>
             )}
+            <span><b>{rooms.length}</b> room type{rooms.length === 1 ? '' : 's'}</span>
             {rooms.length > 0 && (
-              <span className={`sf-prop-pill ${totalAvailable > 0 ? 'available' : 'unavailable'}`}>
-                <KeyRound size={15} aria-hidden="true" />
-                {totalAvailable > 0 ? `${totalAvailable} unit${totalAvailable === 1 ? '' : 's'} available` : 'No units currently available'}
-              </span>
+              <span><KeyRound size={14} aria-hidden="true" /> <b>{totalAvailable > 0 ? 'Open' : 'Full'}</b>{totalAvailable > 0 ? ` · ${totalAvailable} unit${totalAvailable === 1 ? '' : 's'} available` : ''}</span>
             )}
-          </div>
-          {shareNote && <p className="sf-prop-share-note" role="status">{shareNote}</p>}
-          {reportTarget && (
-            <ReportDialog
-              user={user}
-              targetType={reportTarget.targetType}
-              targetId={reportTarget.targetId}
-              targetLabel={reportTarget.targetLabel}
-              onClose={() => setReportTarget(null)}
-              onReported={() => { setReportTarget(null); setShareNote('Report submitted. An administrator will review it.'); }}
-            />
-          )}
-        </div>
-        <div className="sf-prop-header-actions">
-          <button type="button" className="btn ghost sf-prop-action-btn" onClick={shareProperty} aria-label={`Share ${h.house_name}`}>
-            <Share2 size={17} /> Share
-          </button>
-          <button type="button" className="btn ghost sf-prop-action-btn" onClick={favorite} aria-pressed={saved} aria-label={saved ? 'Remove from favorites' : 'Save to favorites'}>
-            <Heart size={17} fill={saved ? 'currentColor' : 'none'} /> {saved ? 'Saved' : 'Save'}
-          </button>
-          {!isOwnListing && (
-            <button type="button" className="btn ghost sf-prop-action-btn" onClick={() => openReport('listing', h.id, 'listing')} aria-label={`Report ${h.house_name}`}>
-              <Flag size={17} /> Report
+            {priceRange && <span><b>{priceRange}</b></span>}
+          </>
+        )}
+        onEditCover={isOwnListing ? () => setBhEditorOpen(true) : undefined}
+        actions={(
+          <>
+            <button type="button" className="btn primary" onClick={() => goToReserve()}>
+              Reserve a room
             </button>
-          )}
-        </div>
-      </header>
+            <button type="button" className="btn ghost" onClick={favorite} aria-pressed={saved} aria-label={saved ? 'Remove from favorites' : 'Save to favorites'}>
+              <Heart size={17} fill={saved ? 'currentColor' : 'none'} aria-hidden="true" /> {saved ? 'Saved' : 'Save'}
+            </button>
+            <button type="button" className="btn ghost" onClick={shareProperty} aria-label={`Share ${h.house_name}`}>
+              <Share2 size={17} aria-hidden="true" /> Share
+            </button>
+            {isOwnListing && (
+              <button type="button" className="btn ghost" onClick={() => setBhEditorOpen(true)}>
+                <PencilLine size={16} aria-hidden="true" /> Edit page
+              </button>
+            )}
+            {!isOwnListing && (
+              <button type="button" className="btn ghost" onClick={() => openReport('listing', h.id, 'listing')} aria-label={`Report ${h.house_name}`}>
+                <Flag size={16} aria-hidden="true" /> Report
+              </button>
+            )}
+          </>
+        )}
+      />
 
-      <div className="detailgrid sf-prop-grid">
+      {shareNote && <p className="sf-prop-share-note" role="status">{shareNote}</p>}
+      {msg && <Notice type="success">{msg}</Notice>}
+      {activeTab !== 'posts' && err && <Notice type="error">{err}</Notice>}
+      {reportTarget && (
+        <ReportDialog
+          user={user}
+          targetType={reportTarget.targetType}
+          targetId={reportTarget.targetId}
+          targetLabel={reportTarget.targetLabel}
+          onClose={() => setReportTarget(null)}
+          onReported={() => { setReportTarget(null); setShareNote('Report submitted. An administrator will review it.'); }}
+        />
+      )}
+      {bhEditorOpen && isOwnListing && (
+        <BoardingHouseEditorDialog
+          house={h}
+          onClose={() => setBhEditorOpen(false)}
+          onSaved={(updates) => setH((prev) => (prev ? { ...prev, ...updates } : prev))}
+        />
+      )}
+
+      <ProfileTabs tabs={PROPERTY_TABS} value={activeTab} onChange={setActiveTab} ariaLabel="Boarding house sections" />
+
+      <div className="sf-profile-bodygrid sf-prop-grid" data-tab={activeTab} data-view={feedView} style={{ marginTop: 22 }}>
+        <div className="sf-profile-left">
+          <InfoCard
+            title="Intro"
+            action={isOwnListing && (
+              <button type="button" className="btn ghost" onClick={() => setBhEditorOpen(true)}><PencilLine size={15} aria-hidden="true" /> Edit</button>
+            )}
+          >
+            <p style={{ marginTop: 0 }}>{introDescription || 'Explore room options and property information for this student accommodation.'}</p>
+            <div className="sf-profile-kv">
+              <MapPin size={16} className="sf-profile-kv-icon" aria-hidden="true" />
+              <span><small>Address</small>{fullAddress || 'Address not provided'}</span>
+            </div>
+            <div className="sf-profile-kv">
+              <ShieldCheck size={16} className="sf-profile-kv-icon" aria-hidden="true" />
+              <span><small>Listing</small>{h.location_verified ? 'Location verified by StayFinder' : 'Listed on StayFinder'}</span>
+            </div>
+            {h.house_rules && (
+              <div className="sf-profile-kv">
+                <Check size={16} className="sf-profile-kv-icon" aria-hidden="true" />
+                <span><small>House rules</small><span style={{ whiteSpace: 'pre-line' }}>{h.house_rules}</span></span>
+              </div>
+            )}
+            <div className="sf-profile-kv">
+              <Phone size={16} className="sf-profile-kv-icon" aria-hidden="true" />
+              <span>
+                <small>Contact</small>
+                {user && h.contact_number
+                  ? <a href={`tel:${h.contact_number}`}>{h.contact_number}</a>
+                  : user ? 'No contact number listed' : 'Log in to view contact number'}
+              </span>
+            </div>
+            {description.length > 240 && (
+              <button type="button" className="sf-profile-seeall" onClick={() => setActiveTab('about')}>Read more →</button>
+            )}
+          </InfoCard>
+
+          <InfoCard title="Facilities">
+            {amenities.length ? (
+              <>
+                <div className="sf-profile-chips">
+                  {amenities.slice(0, 8).map((a) => <span key={a.id}>{a.amenity_name}</span>)}
+                </div>
+                <button type="button" className="sf-profile-seeall" onClick={() => setActiveTab('facilities')}>See all facilities →</button>
+              </>
+            ) : (
+              <p className="muted" style={{ margin: 0 }}>No facilities listed yet.</p>
+            )}
+          </InfoCard>
+
+          <InfoCard title="Photos">
+            {gallery.length ? (
+              <>
+                <div className="sf-profile-photogrid">
+                  {gallery.slice(0, 6).map((src, i) => (
+                    <button key={src} type="button" onClick={() => setViewerIndex(i)} aria-label={`View photo ${i + 1} of ${gallery.length}`}>
+                      <img src={src} alt="" loading="lazy" />
+                    </button>
+                  ))}
+                </div>
+                <button type="button" className="sf-profile-seeall" onClick={() => setActiveTab('photos')}>See all photos ({gallery.length}) →</button>
+              </>
+            ) : (
+              <p className="muted" style={{ margin: 0 }}>No photos yet — the owner hasn&rsquo;t added any.</p>
+            )}
+          </InfoCard>
+
+          <InfoCard title="Location">
+            <div className="sf-profile-kv">
+              <MapPin size={16} className="sf-profile-kv-icon" aria-hidden="true" />
+              <span><small>Address</small>{fullAddress || 'Address not provided'}</span>
+            </div>
+            {hasCoords ? (
+              <>
+                <p className="muted" style={{ margin: '8px 0 0' }}>
+                  About {formatDistance(haversineKm([Number(h.latitude), Number(h.longitude)], DORSU_CENTER))} from {DORSU_LABEL} (straight line)
+                  {routeToDorsuUrl(h) && (
+                    <> · <a className="text-link" href={routeToDorsuUrl(h)} target="_blank" rel="noreferrer">Get directions to DOrSU</a></>
+                  )}
+                </p>
+                <button type="button" className="sf-profile-seeall" onClick={() => setActiveTab('location')}>View map →</button>
+              </>
+            ) : (
+              <p className="muted" style={{ margin: '8px 0 0' }}>The owner has not pinned this property on the map yet.</p>
+            )}
+          </InfoCard>
+        </div>
+
         <div className="detail-main">
           {/* ===== Gallery ===== */}
           {gallery.length ? (
-            <div className="sf-prop-gallery">
+            <div className="sf-prop-gallery" data-sec="photos">
               <button
                 type="button"
                 className="sf-prop-gallery-main"
@@ -509,7 +834,7 @@ export default function Property() {
               )}
             </div>
           ) : (
-            <div className="sf-prop-gallery-empty">
+            <div className="sf-prop-gallery-empty" data-sec="photos">
               <House size={54} aria-hidden="true" />
               <h2>No photos yet</h2>
               <p>The owner hasn&rsquo;t added photos for this property.</p>
@@ -518,8 +843,8 @@ export default function Property() {
 
           <div className="detailintro sf-prop-main">
             {/* ===== Overview ===== */}
-            <section aria-labelledby="sf-prop-overview-title">
-              <h2 id="sf-prop-overview-title">Overview</h2>
+            <section aria-labelledby="sf-prop-overview-title" data-sec="about">
+              <h2 id="sf-prop-overview-title">About</h2>
               <div className="detail-facts sf-prop-facts">
                 <span><Users size={16} aria-hidden="true" />{rooms.length} room option{rooms.length === 1 ? '' : 's'}</span>
                 <span><Clock3 size={16} aria-hidden="true" />{h.payment_deadline_hours || 24}-hour payment window</span>
@@ -537,10 +862,16 @@ export default function Property() {
               ) : (
                 <p>Explore room options and property information for this student accommodation.</p>
               )}
+              {h.house_rules && (
+                <>
+                  <h3 style={{ marginTop: 22 }}>House rules</h3>
+                  <p style={{ whiteSpace: 'pre-line' }}>{h.house_rules}</p>
+                </>
+              )}
             </section>
 
             {/* ===== Property Facilities ===== */}
-            <section aria-labelledby="sf-prop-facilities-title">
+            <section aria-labelledby="sf-prop-facilities-title" data-sec="facilities">
               <h2 id="sf-prop-facilities-title">Property Facilities</h2>
               {facilityGroups.length ? (
                 <div className="sf-prop-facility-groups">
@@ -562,12 +893,45 @@ export default function Property() {
             </section>
 
             {/* ===== Rooms and pricing ===== */}
-            <section aria-labelledby="sf-prop-rooms-title">
+            <section aria-labelledby="sf-prop-rooms-title" data-sec="posts">
               <h2 id="sf-prop-rooms-title">Room options</h2>
+              {isOwnListing && (
+                <div className="sf-prop-composer">
+                  {h.avatar_url
+                    ? <img className="sf-header-avatar" src={h.avatar_url} alt="" />
+                    : <span className="sf-header-avatar sf-header-avatar-fallback" aria-hidden="true">{initialsFor(h.house_name)}</span>}
+                  <button
+                    type="button"
+                    className="sf-prop-composer-field"
+                    onClick={() => navigate(`/owner/rooms?new=1&house=${h.id}`)}
+                  >
+                    Post a room…
+                  </button>
+                  <button
+                    type="button"
+                    className="btn primary"
+                    onClick={() => navigate(`/owner/rooms?new=1&house=${h.id}`)}
+                  >
+                    <BedDouble size={16} aria-hidden="true" /> Post
+                  </button>
+                </div>
+              )}
+              <div className="sf-feed-filters" role="group" aria-label="Filter room posts">
+                <button type="button" className={`sf-feed-fbtn${feedFilter === 'all' ? ' is-on' : ''}`} aria-pressed={feedFilter === 'all'} onClick={() => setFeedFilter('all')}>All</button>
+                <button type="button" className={`sf-feed-fbtn${feedFilter === 'available' ? ' is-on' : ''}`} aria-pressed={feedFilter === 'available'} onClick={() => setFeedFilter('available')}>Available</button>
+                <select value={pricingFilter} onChange={(e) => setPricingFilter(e.target.value)} aria-label="Filter by pricing type">
+                  <option value="all">All pricing types</option>
+                  {pricingTypes.map((type) => <option key={type} value={type}>{String(type).replaceAll('_', ' ')}</option>)}
+                </select>
+                <span className="sf-feed-spacer" />
+                <button type="button" className={`sf-feed-fbtn${feedView === 'list' ? ' is-on' : ''}`} aria-pressed={feedView === 'list'} aria-label="List view" onClick={() => setFeedView('list')}><List size={16} aria-hidden="true" /></button>
+                <button type="button" className={`sf-feed-fbtn${feedView === 'grid' ? ' is-on' : ''}`} aria-pressed={feedView === 'grid'} aria-label="Grid view" onClick={() => setFeedView('grid')}><LayoutGrid size={16} aria-hidden="true" /></button>
+              </div>
               {roomInfo.length ? (
                 <div className="sf-prop-roomlist">
-                  {roomInfo.map(({ room: r, availability }) => {
+                  {visibleRoomInfo.map(({ room: r, availability }) => {
                     const photos = roomMosaicPhotos(r, h.house_name);
+                    const activeRequest = findActiveRequest(myActiveRequests, r.id);
                     return (
                     <article className="sf-prop-roomrow" key={r.id}>
                       <div className="sf-prop-room-main">
@@ -584,6 +948,17 @@ export default function Property() {
                             onOpen={(index) => setRoomViewer({ photos, index })}
                           />
                         )}
+                        {isOwnListing ? (
+                          <Link className="btn ghost sf-prop-room-cta" to="/owner/reservations">View requests</Link>
+                        ) : activeRequest ? (
+                          <button type="button" className="btn ghost sf-prop-room-cta" disabled>Request sent</button>
+                        ) : availability.availableUnits <= 0 ? (
+                          <button type="button" className="btn ghost sf-prop-room-cta" disabled>No units available</button>
+                        ) : (
+                          <button type="button" className="btn primary sf-prop-room-cta" onClick={() => goToReserve(r.id)} aria-label={`Reserve ${r.room_name}`}>
+                            Reserve
+                          </button>
+                        )}
                       </div>
                       <p className="sf-prop-room-price">
                         <strong>{money(r.price)}</strong>
@@ -596,11 +971,14 @@ export default function Property() {
               ) : (
                 <Notice type="info">Room details have not been published yet.</Notice>
               )}
+              {roomInfo.length > 0 && visibleRoomInfo.length === 0 && (
+                <Notice type="info">No room options match these filters. Try showing all rooms.</Notice>
+              )}
               <p className="sf-note">Final unit availability is confirmed when the owner reviews your request.</p>
             </section>
 
             {/* ===== Location ===== */}
-            <section aria-labelledby="sf-prop-location-title">
+            <section aria-labelledby="sf-prop-location-title" data-sec="location">
               <h2 id="sf-prop-location-title">Location</h2>
               <p className="sf-prop-address"><MapPin size={17} aria-hidden="true" />{h.address}{h.barangay ? `, ${h.barangay}` : ''}</p>
               {hasCoords ? (
@@ -621,7 +999,7 @@ export default function Property() {
             </section>
 
             {/* ===== Reviews (upgraded in commit 3; structure present now) ===== */}
-            <section aria-labelledby="sf-prop-reviews-title">
+            <section aria-labelledby="sf-prop-reviews-title" data-sec="reviews">
               <h2 id="sf-prop-reviews-title">Student reviews</h2>
               {reviews.length ? (
                 <>
@@ -696,7 +1074,7 @@ export default function Property() {
             </section>
 
             {/* ===== Owner (limited by RLS: no name/avatar) ===== */}
-            <section aria-labelledby="sf-prop-owner-title" className="sf-prop-owner">
+            <section aria-labelledby="sf-prop-owner-title" className="sf-prop-owner" data-sec="about">
               <h2 id="sf-prop-owner-title">About the owner</h2>
               <p>
                 <ShieldCheck size={16} aria-hidden="true" />{' '}
@@ -717,7 +1095,7 @@ export default function Property() {
         </div>
 
         {/* ===== Reservation panel (upgraded in commit 4; previous form carried over) ===== */}
-        <aside className="reservebox sf-prop-reserve" aria-label="Reservation panel">
+        <aside ref={reserveRef} id="reserve-panel" tabIndex={-1} className="reservebox sf-prop-reserve" aria-label="Reservation panel">
           <span className="eyebrow">MAKE THIS YOUR NEXT HOME</span>
           <h2>Request a reservation</h2>
           {lowestPrice !== null && (
@@ -725,7 +1103,6 @@ export default function Property() {
           )}
           <p className="muted">Choose a room option and send your request to the property owner.</p>
           {err && <Notice type="error">{err}</Notice>}
-          {msg && <Notice type="success">{msg}</Notice>}
           {rooms.length ? (
             <>
             {selectedRoomPhotos.length > 0 && (
