@@ -138,12 +138,11 @@
 .sf-map-control-btn span{display:none}
 .sf-map-control-btn{padding:9px}
 .sf-search-area-btn{top:58px;font-size:12px;padding:9px 14px}
-.sf-map-legend{left:10px;right:auto;top:58px;bottom:auto;max-width:62%;font-size:10px}
 .sf-skeleton-map{height:430px}
 .sf-skeleton-cards{grid-template-columns:1fr}
 }
 @media(max-width:900px){.sf-filter-row-2{grid-template-columns:1fr}}
-@media(max-width:600px){.sf-interactive-map-frame{height:360px}.sf-skeleton-map{height:360px}.sf-filter-grid-extra{grid-template-columns:1fr}.sf-selected-preview-media{height:100px}.sf-map-legend{display:none}}
+@media(max-width:600px){.sf-interactive-map-frame{height:360px}.sf-skeleton-map{height:360px}.sf-filter-grid-extra{grid-template-columns:1fr}.sf-selected-preview-media{height:100px}}
 @media(prefers-reduced-motion:reduce){.sf-avail-pin,.sf-marker-entrant,.sf-skeleton-map,.sf-skeleton-card{animation:none!important;transition:none!important}}
 
 /* ===== Landing: always-visible map with preview overlay ===== */
@@ -271,9 +270,6 @@
 .sf-feed-card a:focus-visible,.sf-feed-card button:focus-visible,
 .sf-profile-item:focus-visible,.sf-preview-fav:focus-visible,
 .sf-selected-preview-close:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
-@media(max-width:600px){
-  .sf-map-legend{display:flex;right:10px;bottom:34px;max-width:52vw}
-}
 @media(prefers-reduced-motion:reduce){
   .sf-feed-card,.sf-profile-item,.sf-profile-avatar,.sf-feed-media img{transition:none!important}
 }
