@@ -29,7 +29,9 @@ Apply only the files whose objects are not already in your project, in this orde
 19. `admin_analytics_rpc_migration.sql` — `admin_daily_stats(p_days)` SECURITY DEFINER aggregation for admin charts (re-checks `is_admin()` server-side). The frontend falls back to per-row fetches until this is applied.
 20. `reservation_duplicate_guard_migration.sql` — partial unique index `reservations_renter_room_active_idx` (one active — pending/approved/awaiting_payment/confirmed — request per renter per room; rejects duplicates server-side incl. API calls), plus the corrected owner new-request notification trigger (section 4a of #12 with the `h.name` → `h.house_name` fix). Run the duplicate pre-check query in the file first and resolve any existing duplicate pairs via the Owner Workspace before applying.
 
-Run 14–20 after 13, in order. All are idempotent or additive; re-running is safe.
+21. `room_photos_migration.sql` — per-room photos: `room_photos` table (FK to `rooms`, `storage_path`, `position` 1–6, unique per room+position), BEFORE INSERT trigger capping 6 photos per room server-side, RLS mirroring `house_photos` (public when listing active; owner/admin manage), files in the existing public `property-photos` bucket at `{house_id}/{room_id}/{uuid}.webp`, plus an admin-delete storage policy. The app tolerates this table being absent (pre-migration) by treating rooms as photoless.
+
+Run 14–21 after 13, in order. All are idempotent or additive; re-running is safe.
 
 ### Applied status (as of the December 2026 remediation audit)
 
