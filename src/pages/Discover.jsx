@@ -21,12 +21,12 @@ import { assertPageSession } from '../lib/sessionGuard';
 import {
   AVAILABILITY_LEVELS,
   enrichProperty,
-  formatDistance,
   formatPeso,
   hasValidCoordinates,
   initialsFor,
   isInsideBounds,
   routeToDorsuUrl,
+  timeAgo,
 } from '../lib/map';
 import Notice from '../components/Notice';
 
@@ -56,17 +56,6 @@ function parseAreaParam(value) {
 
 function areaToParam(area) {
   return [area.north, area.south, area.east, area.west].join(',');
-}
-
-function AvailabilityBadge({ property }) {
-  const level = property.availabilityLevel;
-  if (level === 'available' || level === 'limited') {
-    return <span className={`availability-badge${level === 'limited' ? ' is-limited' : ''}`}>{property.availableUnits} available</span>;
-  }
-  if (level === 'full') {
-    return <span className="availability-badge is-unavailable">Fully occupied</span>;
-  }
-  return <span className="availability-badge is-unavailable">Unavailable</span>;
 }
 
 function SelectedPreview({ property, isRenter, isFavorite, onToggleFavorite, onClose }) {
@@ -661,93 +650,124 @@ export default function Discover() {
                 <button type="button" className="btn primary" onClick={clearFilters}>Reset filters</button>
               </div>
             ) : (
-              <div className="propertygrid">
-                {filtered.map(property => {
-                  const facilities = (property.house_amenities || []).map((h) => h.amenities?.amenity_name).filter(Boolean).slice(0, 3);
+              <div className="sf-feed-grid">
+                {filtered.map((property) => {
+                  const allFacilities = (property.house_amenities || [])
+                    .map((h) => h.amenities?.amenity_name)
+                    .filter(Boolean);
+                  const facilities = allFacilities.slice(0, 3);
                   const isFavorite = favoriteIds.has(property.id);
+                  const level = property.availabilityLevel;
+                  const levelLabel = AVAILABILITY_LEVELS[level]?.label || 'Unavailable';
+                  const badgeText = level === 'full'
+                    ? 'Fully occupied'
+                    : level === 'unavailable'
+                      ? 'Unavailable'
+                      : `${property.availableUnits} available`;
+                  const availabilityText = level === 'available' || level === 'limited'
+                    ? `${property.availableUnits} of ${property.totalUnits} units available`
+                    : levelLabel;
                   return (
                     <article
-                      className={`propertycard${property.id === selectedId ? ' is-selected' : ''}${property.id === hoveredId ? ' is-hovered' : ''}`}
+                      className={`sf-feed-card${property.id === selectedId ? ' is-selected' : ''}${property.id === hoveredId ? ' is-hovered' : ''}`}
                       key={property.id}
                       onMouseEnter={() => setHoveredId(property.id)}
                       onMouseLeave={() => setHoveredId(null)}
+                      onFocus={() => setHoveredId(property.id)}
+                      onBlur={() => setHoveredId(null)}
                     >
-                      <div className="propertyphoto">
-                        <Link className="photo-link" to={`/property/${property.id}`} aria-label={`View ${property.house_name}`}>
+                      <header className="sf-feed-card-head">
+                        {property.avatar_url ? (
+                          <img className="sf-feed-avatar" src={property.avatar_url} alt="" loading="lazy" />
+                        ) : (
+                          <span className="sf-feed-avatar sf-feed-avatar-fallback" aria-hidden="true">{initialsFor(property.house_name)}</span>
+                        )}
+                        <div className="sf-feed-identity">
+                          <Link className="sf-feed-name" to={`/property/${property.id}`} aria-label={`View ${property.house_name}`}>
+                            {property.house_name}
+                          </Link>
+                          <span className="sf-feed-location">{property.barangay || property.address || 'Mati, Davao Oriental'}</span>
+                        </div>
+                        <span className="sf-feed-time">
+                          <time dateTime={property.created_at || undefined}>{timeAgo(property.created_at)}</time>
+                        </span>
+                      </header>
+                      <p className="sf-feed-desc">{property.description || 'Student accommodation near DOrSU.'}</p>
+                      <div className="sf-feed-media">
+                        <Link className="sf-feed-media-link" to={`/property/${property.id}`} aria-label={`View ${property.house_name}`}>
                           {property.image ? (
                             <img src={property.image} alt={property.house_name} loading="lazy" />
                           ) : (
-                            <div className="photo-placeholder">⌂</div>
+                            <span className="photo-placeholder" aria-hidden="true">⌂</span>
                           )}
                         </Link>
-                        <span className="photo-badges">
-                          {property.hasCoordinates
-                            ? <span className="distance-badge">{formatDistance(property.distanceKm)} from DOrSU</span>
-                            : <span className="distance-badge is-missing">Location not set</span>}
-                          <AvailabilityBadge property={property} />
+                        <span className={`sf-feed-badge level-${level}`} aria-label={`Availability: ${levelLabel}`}>
+                          <i aria-hidden="true" />{badgeText}
                         </span>
-                        {isRenter && (
+                      </div>
+                      <div className="sf-feed-meta">
+                        <span>{property.rooms?.length ? `${property.rooms.length} room option${property.rooms.length === 1 ? '' : 's'}` : 'Room details available'}</span>
+                        <span aria-hidden="true">·</span>
+                        {property.ratingCount > 0 ? (
+                          <span className="sf-feed-rating">
+                            <Star size={14} fill="currentColor" aria-hidden="true" />
+                            {property.ratingAverage.toFixed(1)} ({property.ratingCount} review{property.ratingCount === 1 ? '' : 's'})
+                          </span>
+                        ) : (
+                          <span>No ratings yet</span>
+                        )}
+                        <span aria-hidden="true">·</span>
+                        <span>{availabilityText}</span>
+                      </div>
+                      {facilities.length > 0 && (
+                        <div className="sf-feed-facilities">
+                          <span className="facility-label">Property Facilities</span>
+                          <div className="sf-feed-facility-chips">
+                            {facilities.map((name) => <span className="facility-chip" key={name}>{name}</span>)}
+                            {allFacilities.length > 3 && (
+                              <span className="facility-chip sf-more-chip">+${allFacilities.length - 3} more</span>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                      <div className="sf-feed-actions">
+                        {isRenter ? (
                           <button
                             type="button"
-                            className={`favorite-float${isFavorite ? ' is-saved' : ''}`}
+                            className={`sf-feed-action-btn${isFavorite ? ' is-saved' : ''}`}
                             onClick={() => toggleFavorite(property)}
                             aria-pressed={isFavorite}
                             aria-label={isFavorite ? `Remove ${property.house_name} from favorites` : `Save ${property.house_name} to favorites`}
                           >
-                            <Heart size={17} fill={isFavorite ? 'currentColor' : 'none'} aria-hidden="true" />
+                            <Heart size={16} fill={isFavorite ? 'currentColor' : 'none'} aria-hidden="true" />
+                            {isFavorite ? 'Saved' : 'Save'}
                           </button>
-                        )}
-                      </div>
-                      <div className="propertybody">
-                        <div className="propertylocation">
-                          <MapPin size={14} />
-                          <span>{property.barangay || property.address || 'Mati, Davao Oriental'}</span>
-                        </div>
-                        <div className="property-title-row">
-                          <Link to={`/property/${property.id}`} aria-label={`View ${property.house_name}`}>
-                            <h3>{property.house_name}</h3>
+                        ) : (
+                          <Link
+                            className="sf-feed-action-btn"
+                            to="/login"
+                            aria-label={`Log in to save ${property.house_name} to favorites`}
+                          >
+                            <Heart size={16} aria-hidden="true" /> Save
                           </Link>
-                          {property.ratingCount > 0 && (
-                            <span className="rating">
-                              <Star size={14} fill="currentColor" aria-hidden="true" />
-                              {property.ratingAverage.toFixed(1)} ({property.ratingCount})
-                            </span>
-                          )}
-                        </div>
-                        <p className="property-description">{(property.description || 'Student accommodation near DOrSU.').slice(0, 115)}</p>
-                        {facilities.length > 0 && (
-                          <div className="facility-preview" aria-label="Property facilities">
-                            <span className="facility-label">PROPERTY FACILITIES</span>
-                            <div>
-                              {facilities.map((name) => <span className="facility-chip" key={name}>{name}</span>)}
-                            </div>
-                          </div>
                         )}
-                        {property.hasCoordinates && (
-                          <button type="button" className="sf-card-map-btn" onClick={() => showOnMap(property.id)}>
-                            <Navigation size={14} aria-hidden="true" /> Show on map
-                          </button>
-                        )}
-                        <div className="propertyfoot">
-                          <span>
-                            {property.rooms?.length
-                              ? `${property.rooms.length} room option${property.rooms.length > 1 ? 's' : ''}`
-                              : 'Room details available'}
-                          </span>
-                          {property.lowestPrice ? (
-                            <span className="price-block">
-                              <strong>{formatPeso(property.lowestPrice)}<small> /month</small></strong>
-                              {property.highestPrice > property.lowestPrice && (
-                                <small>up to {formatPeso(property.highestPrice)}</small>
-                              )}
-                            </span>
-                          ) : (
-                            <span>Price on request</span>
-                          )}
-                          <Link to={`/property/${property.id}`} aria-label={`View ${property.house_name}`}>
-                            <ArrowUpRight />
-                          </Link>
-                        </div>
+                        <button
+                          type="button"
+                          className="sf-feed-action-btn"
+                          onClick={() => showOnMap(property.id)}
+                          disabled={!property.hasCoordinates}
+                          title={property.hasCoordinates ? 'Show on map' : `${property.house_name} has no saved location yet`}
+                        >
+                          <Navigation size={15} aria-hidden="true" />
+                          {property.hasCoordinates ? 'Show on map' : 'Location not set'}
+                        </button>
+                        <Link
+                          className="sf-view-rooms-btn"
+                          to={`/property/${property.id}`}
+                          aria-label={`View rooms at ${property.house_name}`}
+                        >
+                          View rooms
+                        </Link>
                       </div>
                     </article>
                   );
