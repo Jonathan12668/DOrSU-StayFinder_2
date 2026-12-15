@@ -92,7 +92,6 @@ function SelectedPreview({ property, isRenter, isFavorite, onToggleFavorite, onC
       </div>
       <div className="sf-selected-preview-meta">
         <span className="sf-preview-price">{priceText}<small> /month</small></span>
-        <span>{property.barangay || property.address || 'Mati, Davao Oriental'}</span>
         {property.ratingCount > 0 && (
           <span className="sf-preview-rating">
             <Star size={14} fill="currentColor" aria-hidden="true" />
