@@ -24,6 +24,8 @@ import {
   isDuplicateReservationError, reservationStatusLabel,
 } from '../lib/reservationRequest';
 import PhotoViewer from '../components/PhotoViewer';
+import PhotoMosaic from '../components/PhotoMosaic';
+import { fetchRoomPhotos, roomMosaicPhotos } from '../lib/roomPhotos';
 
 const money = n => `₱${Number(n || 0).toLocaleString('en-PH')}`;
 
@@ -157,6 +159,7 @@ export default function Property() {
   const [hoverRating, setHoverRating] = useState(0);
   const [stayedThreeDays, setStayedThreeDays] = useState(false);
   const [viewerIndex, setViewerIndex] = useState(null);
+  const [roomViewer, setRoomViewer] = useState(null);
   const [galleryIndex, setGalleryIndex] = useState(0);
   const [descExpanded, setDescExpanded] = useState(false);
   const [reviewSort, setReviewSort] = useState('newest');
@@ -190,7 +193,14 @@ export default function Property() {
         else setErr(friendlyError(error, 'This property could not be loaded. Please try again later.'));
         return;
       }
-      setH(data); setRooms(data?.rooms || []); setRoom(data?.rooms?.[0]?.id || '');
+      const initialRooms = data?.rooms || [];
+      setH(data); setRooms(initialRooms); setRoom(initialRooms?.[0]?.id || '');
+      // Room photos in a separate tolerant fetch (migration #21 may
+      // not be applied yet — rooms then simply show no mosaic).
+      const byRoom = await fetchRoomPhotos(initialRooms.map((r) => r.id));
+      if (live && Object.keys(byRoom).length) {
+        setRooms(initialRooms.map((r) => ({ ...r, room_photos: byRoom[r.id] || [] })));
+      }
     }
     load();
     return () => { live = false; };
@@ -378,6 +388,8 @@ export default function Property() {
   const totalAvailable = roomInfo.reduce((sum, x) => sum + x.availability.availableUnits, 0);
   const lowestPrice = rooms.length ? Math.min(...rooms.map(r => Number(r.price || 0))) : null;
   const selectedRoomRequest = findActiveRequest(myActiveRequests, room);
+  const selectedRoom = rooms.find((r) => r.id === room) || null;
+  const selectedRoomPhotos = roomMosaicPhotos(selectedRoom, h?.house_name || '');
 
   if (!h) {
     return (
@@ -554,20 +566,32 @@ export default function Property() {
               <h2 id="sf-prop-rooms-title">Room options</h2>
               {roomInfo.length ? (
                 <div className="sf-prop-roomlist">
-                  {roomInfo.map(({ room: r, availability }) => (
+                  {roomInfo.map(({ room: r, availability }) => {
+                    const photos = roomMosaicPhotos(r, h.house_name);
+                    return (
                     <article className="sf-prop-roomrow" key={r.id}>
                       <div className="sf-prop-room-main">
                         <h3><BedDouble size={17} aria-hidden="true" /> {r.room_name}</h3>
                         <p>
                           {String(r.pricing_type || '').replaceAll('_', ' ')} · Capacity {r.capacity} · {availability.availableUnits} of {availability.totalUnits} units available
                         </p>
+                        {photos.length > 0 && (
+                          <PhotoMosaic
+                            className="sf-prop-room-mosaic"
+                            photos={photos}
+                            aspect="16 / 10"
+                            placeholderLabel={`No photos for ${r.room_name}`}
+                            onOpen={(index) => setRoomViewer({ photos, index })}
+                          />
+                        )}
                       </div>
                       <p className="sf-prop-room-price">
                         <strong>{money(r.price)}</strong>
                         <small> / {r.pricing_type === 'per_room' ? 'room' : r.pricing_type === 'per_head' ? 'person' : 'unit'}</small>
                       </p>
                     </article>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <Notice type="info">Room details have not been published yet.</Notice>
@@ -704,6 +728,16 @@ export default function Property() {
           {msg && <Notice type="success">{msg}</Notice>}
           {rooms.length ? (
             <>
+            {selectedRoomPhotos.length > 0 && (
+              <button
+                type="button"
+                className="sf-prop-reserve-thumb"
+                onClick={() => setRoomViewer({ photos: selectedRoomPhotos, index: 0 })}
+                aria-label={`View photos of ${selectedRoom?.room_name || 'this room'}`}
+              >
+                <img src={selectedRoomPhotos[0].src} alt="" loading="lazy" />
+              </button>
+            )}
             {selectedRoomRequest && (
               <div className="sf-prop-pending-banner" ref={pendingBannerRef} tabIndex={-1} role="status">
                 <CheckCircle2 size={18} aria-hidden="true" />
@@ -756,6 +790,16 @@ export default function Property() {
         propertyName={successDetail?.propertyName}
         onClose={closeSuccessDialog}
       />
+
+      {roomViewer && (
+        <PhotoViewer
+          photos={roomViewer.photos.map((p) => p.src)}
+          index={roomViewer.index}
+          title={h.house_name}
+          onClose={() => setRoomViewer(null)}
+          onNavigate={(index) => setRoomViewer((v) => (v ? { ...v, index } : v))}
+        />
+      )}
 
       {viewerIndex !== null && gallery.length > 0 && (
         <PhotoViewer

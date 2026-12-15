@@ -14,6 +14,9 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import InteractivePropertyMap from '../components/InteractivePropertyMap';
+import PhotoMosaic from '../components/PhotoMosaic';
+import PhotoViewer from '../components/PhotoViewer';
+import { fetchRoomPhotos, houseMosaicPhotos } from '../lib/roomPhotos';
 import '../styles/discover-map.css';
 
 import { supabase } from '../lib/supabase';
@@ -176,6 +179,7 @@ export default function Discover() {
 
   const [favoriteIds, setFavoriteIds] = useState(() => new Set());
   const [mapToast, setMapToast] = useState('');
+  const [feedViewer, setFeedViewer] = useState(null);
   const [error, setError] = useState('');
 
   function applyRows(data) {
@@ -233,7 +237,21 @@ export default function Discover() {
         if (!live) return;
         if (listingResult.error) throw listingResult.error;
 
-        applyRows(listingResult.data || []);
+        const listings = listingResult.data || [];
+        // Attach room photos in a separate tolerant fetch: embedding
+        // room_photos here would fail the whole feed query before
+        // migration #21 is applied.
+        const roomIds = listings.flatMap((p) => (p.rooms || []).map((r) => r.id));
+        if (roomIds.length) {
+          const byRoom = await fetchRoomPhotos(roomIds);
+          if (!live) return;
+          if (Object.keys(byRoom).length) {
+            for (const property of listings) {
+              for (const room of property.rooms || []) room.room_photos = byRoom[room.id] || [];
+            }
+          }
+        }
+        applyRows(listings);
       } catch (err) {
         if (!live) return;
         setError(friendlyError(err, 'Unable to load property listings.'));
@@ -667,6 +685,7 @@ export default function Discover() {
                   const availabilityText = level === 'available' || level === 'limited'
                     ? `${property.availableUnits} of ${property.totalUnits} units available`
                     : levelLabel;
+                  const feedPhotos = houseMosaicPhotos(property);
                   return (
                     <article
                       className={`sf-feed-card${property.id === selectedId ? ' is-selected' : ''}${property.id === hoveredId ? ' is-hovered' : ''}`}
@@ -698,13 +717,12 @@ export default function Discover() {
                       </header>
                       <p className="sf-feed-desc">{property.description || 'Student accommodation near DOrSU.'}</p>
                       <div className="sf-feed-media">
-                        <Link className="sf-feed-media-link" to={`/property/${property.id}`} aria-label={`View ${property.house_name}`}>
-                          {property.image ? (
-                            <img src={property.image} alt={property.house_name} loading="lazy" />
-                          ) : (
-                            <span className="photo-placeholder" aria-hidden="true">⌂</span>
-                          )}
-                        </Link>
+                        <PhotoMosaic
+                          photos={feedPhotos}
+                          aspect="4 / 3"
+                          placeholderLabel="No photos yet"
+                          onOpen={(index) => setFeedViewer({ photos: feedPhotos, index, title: property.house_name })}
+                        />
                         <span className={`sf-feed-badge level-${level}`} aria-label={`Availability: ${levelLabel}`}>
                           <i aria-hidden="true" />{badgeText}
                         </span>
@@ -781,6 +799,16 @@ export default function Discover() {
           </>
         )}
       </section>
+
+      {feedViewer && (
+        <PhotoViewer
+          photos={feedViewer.photos.map((p) => p.src)}
+          index={feedViewer.index}
+          title={feedViewer.title}
+          onClose={() => setFeedViewer(null)}
+          onNavigate={(index) => setFeedViewer((v) => (v ? { ...v, index } : v))}
+        />
+      )}
 
       {mapToast && (
         <div className="sf-map-toast" role="status">

@@ -7,6 +7,7 @@ import { assertPageSession } from '../lib/sessionGuard';
 import { useAuth } from '../contexts/AuthContext';
 import { useConfirm } from '../components/ConfirmDialog';
 import Notice from '../components/Notice';
+import { fetchRoomPhotos } from '../lib/roomPhotos';
 
 export function Favorites() {
   const { user } = useAuth();
@@ -113,6 +114,7 @@ export function Reservations() {
   const { confirm } = useConfirm();
   const [searchParams, setSearchParams] = useSearchParams();
   const [rows, setRows] = useState([]);
+  const [roomCoverUrls, setRoomCoverUrls] = useState({});
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
@@ -136,6 +138,17 @@ export function Reservations() {
       if (!live) return;
       if (loadError) setError(friendlyError(loadError));
       setRows(data || []);
+      // Room cover photos (separate tolerant fetch — see roomPhotos.js).
+      const roomIds = [...new Set((data || []).map((r) => r.room_id).filter(Boolean))];
+      if (roomIds.length) {
+        const byRoom = await fetchRoomPhotos(roomIds);
+        if (!live) return;
+        const covers = {};
+        for (const [roomId, photos] of Object.entries(byRoom)) {
+          if (photos[0]?.url) covers[roomId] = photos[0].url;
+        }
+        if (Object.keys(covers).length) setRoomCoverUrls(covers);
+      }
       setLoading(false);
     }
 
@@ -229,9 +242,11 @@ export function Reservations() {
           {rows.map((reservation) => (
             <article className="reservation-card" key={reservation.id}>
               <div className="reservation-thumb">
-                {reservation.room?.boarding_house?.cover_image
-                  ? <img src={reservation.room.boarding_house.cover_image} alt="" />
-                  : <House size={28} />}
+                {roomCoverUrls[reservation.room_id] || reservation.room?.boarding_house?.cover_image ? (
+                  <img src={roomCoverUrls[reservation.room_id] || reservation.room.boarding_house.cover_image} alt="" loading="lazy" />
+                ) : (
+                  <House size={28} />
+                )}
               </div>
               <div className="reservation-main">
                 <h3>{reservation.room?.boarding_house?.house_name || reservation.house_name_snapshot || 'Property reservation'}</h3>
