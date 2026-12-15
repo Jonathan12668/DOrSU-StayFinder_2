@@ -4,6 +4,7 @@ import { Compass, Heart, CalendarDays, Building2, ShieldCheck, LogOut, Menu, X, 
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 import NotificationBell from './NotificationBell';
+import ThemeToggle from './ThemeToggle';
 
 // Landing-only search: writes the shared `q` URL param that Discover
 // derives its search from, so typing here filters live without a reload.
@@ -309,6 +310,7 @@ export default function Layout({ children }) {
         {isLanding && <LandingSearch />}
         {isLanding && <LandingFilters />}
         <div className="account">
+          <ThemeToggle />
           {user ? (
             <>
               <Link to="/account" className="user-label" onClick={() => setOpen(false)}>
