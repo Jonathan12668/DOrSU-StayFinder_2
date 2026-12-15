@@ -604,7 +604,7 @@ export default function InteractivePropertyMap({
         <span><GraduationCap size={13} aria-hidden="true" />DOrSU</span>
       </div>
 
-      <div className="stayfinder-map-attribution-note">Markers show the lowest monthly rent · Drag to explore · Scroll with the +/- controls</div>
+      <div className="stayfinder-map-attribution-note">Pins show availability · Drag to explore · Scroll with the +/- controls</div>
     </div>
   );
 }

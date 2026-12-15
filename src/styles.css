@@ -1496,3 +1496,11 @@ input[type="checkbox"],input[type="radio"]{min-height:auto;width:20px;height:20p
 @media(max-width:760px){
   .landing-search input,.landing-filters-field select{font-size:16px}
 }
+
+/* Landing mobile header: row 1 brand + account + menu, row 2 search + filters */
+@media(max-width:760px){
+  .landing-header .account{order:2;flex:0 0 auto}
+  .landing-header .account .btn{min-height:44px;padding:0 12px;font-size:.85rem}
+  .landing-header .brand small{display:none}
+  .landing-header .landing-search{flex:1 1 auto}
+}
