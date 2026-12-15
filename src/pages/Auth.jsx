@@ -1,4 +1,5 @@
 
+import { friendlyError } from '../lib/errorMessage';
 import { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
@@ -115,7 +116,7 @@ export default function Auth({ register = false }) {
       }
 
     } catch (x) {
-      setError(x.message || 'Unable to complete your request.');
+      setError(friendlyError(x, 'Unable to complete your request.'));
     } finally {
       setBusy(false);
     }
@@ -441,7 +442,7 @@ export function ResetPassword() {
       }, 1500);
 
     } catch (x) {
-      setError(x.message || 'Unable to update your password.');
+      setError(friendlyError(x, 'Unable to update your password.'));
     } finally {
       setBusy(false);
     }

@@ -1,3 +1,4 @@
+import { friendlyError } from '../lib/errorMessage';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
@@ -965,7 +966,7 @@ export default function Workspace({ role }) {
           .eq('owner_id', user.id)
           .order('created_at', { ascending: false });
         if (!live) return;
-        if (error) setError(error.message);
+        if (error) setError(friendlyError(error));
         setRows(data || []);
         setStats({ properties: data?.length || 0 });
         const { data: resData } = await supabase
@@ -1036,7 +1037,7 @@ export default function Workspace({ role }) {
         setNotice('');
         const { error } = await supabase.from('boarding_houses').delete().eq('id', house.id);
         if (error) {
-          setError(error.message);
+          setError(friendlyError(error));
           return;
         }
         setRows(current => current.filter(row => row.id !== house.id));
@@ -1054,7 +1055,7 @@ export default function Workspace({ role }) {
       .update({ report_status: reportStatus })
       .eq('id', reportId);
     if (error) {
-      setError(error.message);
+      setError(friendlyError(error));
       return;
     }
     setReports(current => current.map(r => (r.id === reportId ? { ...r, report_status: reportStatus } : r)));
@@ -1069,7 +1070,7 @@ export default function Workspace({ role }) {
       .update({ listing_status: listingStatus })
       .eq('id', houseId);
     if (error) {
-      setError(error.message);
+      setError(friendlyError(error));
       return;
     }
     setAllHouses(current => current.map(h => (h.id === houseId ? { ...h, listing_status: listingStatus } : h)));
@@ -1313,7 +1314,7 @@ export function OwnerReservations() {
       .eq('room.boarding_house.owner_id', user.id)
       .order('created_at', { ascending: false });
 
-    if (error) setError(error.message);
+    if (error) setError(friendlyError(error));
     else setRows(data || []);
     setLoading(false);
   }

@@ -1,3 +1,4 @@
+import { friendlyError } from '../lib/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Search, ShieldAlert, X } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
@@ -37,7 +38,7 @@ export default function AdminReports() {
       .select('id,target_type,target_id,reason,details,report_status,created_at,updated_at,reporter_id')
       .order('created_at', { ascending: false })
       .limit(1000);
-    if (qError) setError(qError.message);
+    if (qError) setError(friendlyError(qError));
     setReports(data || []);
     setLoading(false);
   }, []);
@@ -67,7 +68,7 @@ export default function AdminReports() {
       .eq('id', report.id);
     setBusyId('');
     if (updError) {
-      setError(updError.message);
+      setError(friendlyError(updError));
       toast('Could not update report.', 'error');
       return;
     }

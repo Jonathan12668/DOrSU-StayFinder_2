@@ -1,3 +1,4 @@
+import { friendlyError } from '../lib/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, MapPin, Plus, Tag, Trash2 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
@@ -76,7 +77,7 @@ export default function AdminSettings() {
         const { error: delError } = await supabase.from('amenities').delete().eq('id', amenity.id);
         setBusy(false);
         if (delError) {
-          setError(delError.message);
+          setError(friendlyError(delError));
           toast('Could not remove amenity.', 'error');
           return;
         }
@@ -118,7 +119,7 @@ export default function AdminSettings() {
       }
       toast(`${kind} CSV downloaded.`);
     } catch (err) {
-      setError(err.message);
+      setError(friendlyError(err));
       toast('Export failed.', 'error');
     } finally {
       setExporting('');

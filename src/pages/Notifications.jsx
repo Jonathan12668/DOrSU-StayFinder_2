@@ -1,3 +1,4 @@
+import { friendlyError } from '../lib/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -62,7 +63,7 @@ export default function Notifications() {
     setLoading(true);
     setError('');
     const { rows: first, hasMore: more, error: qError } = await fetchMyNotifications(user.id, PAGE_SIZE, 0);
-    if (qError) setError(qError.message);
+    if (qError) setError(friendlyError(qError));
     setRows(first);
     setLoadedPages(1);
     setHasMore(more);
@@ -76,7 +77,7 @@ export default function Notifications() {
     setLoadingMore(true);
     const { rows: next, hasMore: more, error: qError } = await fetchMyNotifications(user.id, PAGE_SIZE, loadedPages * PAGE_SIZE);
     setLoadingMore(false);
-    if (qError) { setError(qError.message); return; }
+    if (qError) { setError(friendlyError(qError)); return; }
     setRows(current => [...current, ...next]);
     setLoadedPages(p => p + 1);
     setHasMore(more);
@@ -96,7 +97,7 @@ export default function Notifications() {
     setError('');
     const { error: updError } = await setRead(user.id, [row.id], next);
     setBusyId('');
-    if (updError) { setError(updError.message); return; }
+    if (updError) { setError(friendlyError(updError)); return; }
     setRows(current => current.map(r => (r.id === row.id ? { ...r, read_at: next ? new Date().toISOString() : null } : r)));
     setNotice(next ? 'Marked as read.' : 'Marked as unread.');
   }
@@ -112,7 +113,7 @@ export default function Notifications() {
         setError('');
         const { error: delError } = await softDelete(user.id, [row.id]);
         setBusyId('');
-        if (delError) { setError(delError.message); return; }
+        if (delError) { setError(friendlyError(delError)); return; }
         setRows(current => current.filter(r => r.id !== row.id));
         setNotice('Notification deleted.');
       },
@@ -126,7 +127,7 @@ export default function Notifications() {
     setError('');
     const { error: updError } = await setRead(user.id, ids, true);
     setBusyId('');
-    if (updError) { setError(updError.message); return; }
+    if (updError) { setError(friendlyError(updError)); return; }
     const now = new Date().toISOString();
     setRows(current => current.map(r => (isUnread(r) ? { ...r, read_at: now } : r)));
     setNotice(`${ids.length} notification${ids.length === 1 ? '' : 's'} marked as read.`);
@@ -145,7 +146,7 @@ export default function Notifications() {
         setError('');
         const { error: delError } = await softDelete(user.id, ids);
         setBusyId('');
-        if (delError) { setError(delError.message); return; }
+        if (delError) { setError(friendlyError(delError)); return; }
         setRows(current => current.filter(r => !ids.includes(r.id)));
         setNotice('Read notifications cleared.');
       },

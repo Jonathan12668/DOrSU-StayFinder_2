@@ -1,3 +1,4 @@
+import { friendlyError } from '../lib/errorMessage';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -104,7 +105,7 @@ export default function AdminOverview() {
       }
       const firstError = [usersCount, ownersCount, listingsCount, appsCount, reservationsCount, reportsCount,
         appsRows, unverifiedRows, signupRows, reservationRows].find(r => r.error);
-      if (firstError) setError(firstError.error.message);
+      if (firstError) setError(friendlyError(firstError.error));
       setStats({
         users: usersCount.count || 0,
         owners: ownersCount.count || 0,

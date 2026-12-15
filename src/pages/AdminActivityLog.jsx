@@ -1,3 +1,4 @@
+import { friendlyError } from '../lib/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, Search } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
@@ -36,7 +37,7 @@ export default function AdminActivityLog() {
       .select('id,admin_id,action,target_type,target_id,details,created_at')
       .order('created_at', { ascending: false })
       .limit(2000);
-    if (qError) { setError(qError.message); setLoading(false); return; }
+    if (qError) { setError(friendlyError(qError)); setLoading(false); return; }
     const rows = data || [];
     const ids = [...new Set(rows.map(r => r.admin_id).filter(Boolean))];
     const names = {};

@@ -1,3 +1,4 @@
+import { friendlyError } from '../lib/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Eye, Search, X } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
@@ -39,7 +40,7 @@ export default function AdminReservations() {
       .select('id,status,move_in_date,requested_quantity,payment_status,created_at,updated_at,renter_id,renter_name_snapshot,renter_email_snapshot,house_name_snapshot,owner_name_snapshot,room_id,rooms(room_name,house_id,boarding_houses(house_name,owner_id))')
       .order('created_at', { ascending: false })
       .limit(1000);
-    if (qError) { setError(qError.message); setLoading(false); return; }
+    if (qError) { setError(friendlyError(qError)); setLoading(false); return; }
     const list = data || [];
     const ownerIds = [...new Set(list.map(r => r.rooms?.boarding_houses?.owner_id).filter(Boolean))];
     const ownerNames = {};

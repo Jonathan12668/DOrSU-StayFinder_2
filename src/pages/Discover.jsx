@@ -1,3 +1,4 @@
+import { friendlyError } from '../lib/errorMessage';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -235,7 +236,7 @@ export default function Discover() {
         applyRows(listingResult.data || []);
       } catch (err) {
         if (!live) return;
-        setError(err.message || 'Unable to load property listings.');
+        setError(friendlyError(err, 'Unable to load property listings.'));
         if (rowsRef.current.length === 0) applyRows([]);
       } finally {
         if (live) setLoading(false);

@@ -1,3 +1,4 @@
+import { friendlyError } from '../lib/errorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Eye, Search, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -44,7 +45,7 @@ export default function AdminUsers() {
       .select('id,full_name,email,phone,role,account_status,created_at,updated_at')
       .order('created_at', { ascending: false })
       .limit(1000);
-    if (qError) setError(qError.message);
+    if (qError) setError(friendlyError(qError));
     setUsers(data || []);
     setLoading(false);
   }, []);

@@ -1,3 +1,4 @@
+import { friendlyError } from '../lib/errorMessage';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Heart, CalendarDays, MapPin, ArrowUpRight, House, Clock3, CreditCard, Trash2, XCircle } from 'lucide-react';
@@ -28,7 +29,7 @@ export function Favorites() {
         .eq('renter_id', user.id);
 
       if (!live) return;
-      if (loadError) setError(loadError.message);
+      if (loadError) setError(friendlyError(loadError));
       setRows(data || []);
       setLoading(false);
     }
@@ -43,7 +44,7 @@ export function Favorites() {
     if (!supabase || !user) return;
     const { error: removeError } = await supabase.from('favorites')
       .delete().eq('renter_id', user.id).eq('house_id', item.house?.id);
-    if (removeError) setError(removeError.message);
+    if (removeError) setError(friendlyError(removeError));
     else setRows((current) => current.filter((row) => row !== item));
   }
 
@@ -133,7 +134,7 @@ export function Reservations() {
         .order('created_at', { ascending: false });
 
       if (!live) return;
-      if (loadError) setError(loadError.message);
+      if (loadError) setError(friendlyError(loadError));
       setRows(data || []);
       setLoading(false);
     }
@@ -161,7 +162,7 @@ export function Reservations() {
     setPayingId(reservation.id);
     setError('');
     setNotice('');
-    try { await assertPageSession(); } catch (x) { setPayingId(''); setError(x.message); return; }
+    try { await assertPageSession(); } catch (x) { setPayingId(''); setError(friendlyError(x)); return; }
 
     const { data, error: functionError } = await supabase.functions.invoke(
       'create-paymongo-checkout',
@@ -171,7 +172,7 @@ export function Reservations() {
     setPayingId('');
 
     if (functionError) {
-      setError(functionError.message || 'Unable to start PayMongo checkout.');
+      setError(friendlyError(functionError, 'Unable to start PayMongo checkout.'));
       return;
     }
     if (!data?.checkout_url) {
@@ -191,9 +192,9 @@ export function Reservations() {
       message: (<>Your request will be cancelled and its status will change to <strong>cancelled</strong>. The property owner will be notified.</>),
       action: async () => {
         setError(''); setNotice('');
-        try { await assertPageSession(); } catch (x) { setError(x.message); return; }
+        try { await assertPageSession(); } catch (x) { setError(friendlyError(x)); return; }
         const { error: cancelError } = await supabase.rpc('cancel_reservation', { p_reservation_id: reservation.id });
-        if (cancelError) { setError(cancelError.message); return; }
+        if (cancelError) { setError(friendlyError(cancelError)); return; }
         setNotice('Reservation cancelled.');
         setRows((current) => current.map((r) => (r.id === reservation.id ? { ...r, status: 'cancelled' } : r)));
       },
