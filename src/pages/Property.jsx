@@ -456,12 +456,12 @@ export default function Property() {
   useEffect(() => {
     if (!user || !h || !myReservationId || !stayedThreeDays) return;
     if ((h.reviews || []).some(r => r.renter_id === user.id)) return;
-    try { if (localStorage.getItem(`sf-rate-dismissed-${user.id}-${id}`)) return; } catch (e) { /* storage unavailable */ }
+    try { if (localStorage.getItem(`sf-rate-dismissed-${user.id}-${id}`)) return; } catch (_e) { /* storage unavailable */ }
     setShowRatePopup(true);
   }, [user, h, myReservationId, stayedThreeDays, id]);
 
   function dismissRatePopup() {
-    try { localStorage.setItem(`sf-rate-dismissed-${user.id}-${id}`, '1'); } catch (e) { /* storage unavailable */ }
+    try { localStorage.setItem(`sf-rate-dismissed-${user.id}-${id}`, '1'); } catch (_e) { /* storage unavailable */ }
     setShowRatePopup(false);
   }
 

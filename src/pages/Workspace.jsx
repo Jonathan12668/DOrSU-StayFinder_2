@@ -1227,7 +1227,6 @@ export default function Workspace({ role }) {
   const [editingListing, setEditingListing] = useState(null);
   const [managingRooms, setManagingRooms] = useState(null);
   const [addingListing, setAddingListing] = useState(false);
-  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     if (!supabase || !user) return;
@@ -1280,7 +1279,7 @@ export default function Workspace({ role }) {
     }
     load();
     return () => { live = false; };
-  }, [role, user, reload]);
+  }, [role, user]);
 
   // Deep link from the public-page composer (/owner/rooms?new=1&house=<id>):
   // open the room form for that house (or the first house) once rows load,
