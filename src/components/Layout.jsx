@@ -4,6 +4,7 @@ import { Compass, Heart, CalendarDays, Building2, ShieldCheck, LogOut, Menu, X, 
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 import NotificationBell from './NotificationBell';
+import AdminToasts from './AdminToasts';
 import ThemeToggle from './ThemeToggle';
 
 // Landing-only search: writes the shared `q` URL param that Discover
@@ -360,6 +361,9 @@ export default function Layout({ children }) {
         </nav>
         <span>Find a place that feels like home.</span>
       </footer>
+      {/* Toast renderer for the public/renter/owner shell (admin pages use
+          their own shell and mount it there, so toasts never duplicate). */}
+      <AdminToasts />
     </div>
   );
 }

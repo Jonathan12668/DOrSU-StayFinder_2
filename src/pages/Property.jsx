@@ -5,7 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import {
   MapPin, Heart, CalendarDays, ArrowLeft, ShieldCheck, Star, Check, House, Users, Clock3, X,
   BedDouble, Car, ChevronLeft, ChevronRight, Droplets, Eye, KeyRound, LayoutGrid, Phone,
-  Share2, Shirt, CookingPot, Wifi, Navigation, Flag,
+  Share2, Shirt, CookingPot, Wifi, Navigation, Flag, CheckCircle2,
 } from 'lucide-react';
 import { hasStayedThreeDays } from '../lib/rating';
 import { assertPageSession } from '../lib/sessionGuard';
@@ -17,6 +17,12 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import Notice from '../components/Notice';
 import { friendlyError } from '../lib/errorMessage';
+import { toast } from '../components/AdminToasts';
+import ReservationSuccessDialog from '../components/ReservationSuccessDialog';
+import {
+  ACTIVE_RESERVATION_STATUSES, findActiveRequest, friendlyReservationError,
+  isDuplicateReservationError, reservationStatusLabel,
+} from '../lib/reservationRequest';
 import PhotoViewer from '../components/PhotoViewer';
 
 const money = n => `₱${Number(n || 0).toLocaleString('en-PH')}`;
@@ -135,6 +141,12 @@ export default function Property() {
   const [date, setDate] = useState('');
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState('');
+  const [myActiveRequests, setMyActiveRequests] = useState([]);
+  const [showSuccess, setShowSuccess] = useState(false);
+  const [successDetail, setSuccessDetail] = useState(null);
+  const submitLockRef = useRef(false);
+  const submitBtnRef = useRef(null);
+  const pendingBannerRef = useRef(null);
   const [saved, setSaved] = useState(false);
   const [myReservationId, setMyReservationId] = useState('');
   const [myRating, setMyRating] = useState(5);
@@ -208,6 +220,26 @@ export default function Property() {
     return () => { live = false; };
   }, [user, id]);
 
+  // This renter's active requests (pending/approved/awaiting payment/
+  // confirmed), used to switch the form for an already-requested room into
+  // its pending state instead of offering a duplicate submission.
+  useEffect(() => {
+    let live = true;
+    async function loadMine() {
+      if (!user || !supabase) return;
+      const { data } = await supabase.from('reservations').select('id,room_id,status').eq('renter_id', user.id).in('status', ACTIVE_RESERVATION_STATUSES);
+      if (live && data) setMyActiveRequests(data);
+    }
+    loadMine();
+    return () => { live = false; };
+  }, [user]);
+
+  async function reloadMyActiveRequests() {
+    if (!user || !supabase) return;
+    const { data } = await supabase.from('reservations').select('id,room_id,status').eq('renter_id', user.id).in('status', ACTIVE_RESERVATION_STATUSES);
+    if (data) setMyActiveRequests(data);
+  }
+
   async function submitReview(event) {
     event.preventDefault();
     if (!user || !supabase || reviewBusy) return;
@@ -250,18 +282,49 @@ export default function Property() {
 
   async function reserve(e) {
     e.preventDefault();
+    // Synchronous submit lock: a double-click (or Enter spam) must never
+    // send a second request while the first is in flight. The busy state
+    // alone re-renders too late to stop a same-tick second click.
+    if (submitLockRef.current) return;
+    submitLockRef.current = true;
     setBusy(true); setErr(''); setMsg('');
     try {
       if (!user) throw Error('Please log in before requesting a reservation.');
       if (profile?.role !== 'renter') throw Error('Only student accounts can request reservations.');
       if (!room) throw Error('Please select a room option.');
+      if (findActiveRequest(myActiveRequests, room)) {
+        throw Error('You already have an active request for this room. Track it in My reservations.');
+      }
       await assertPageSession();
-      const { error } = await supabase.rpc('request_reservation', { p_room_id: room, p_quantity: qty, p_move_in_date: date, p_renter_message: note });
+      const { data, error } = await supabase.rpc('request_reservation', { p_room_id: room, p_quantity: qty, p_move_in_date: date, p_renter_message: note });
       if (error) throw error;
-      setMsg('Reservation request submitted. You can track it in My reservations.');
+      // Success: switch this room to its pending state right away (the RPC
+      // returns the new reservation id), reset the form, and confirm with
+      // both the success dialog and a toast. Form data is only cleared
+      // here, never on error.
+      if (data) setMyActiveRequests(prev => [...prev, { id: data, room_id: room, status: 'pending' }]);
+      else await reloadMyActiveRequests();
+      const selectedRoom = rooms.find(r => r.id === room);
+      setQty(1); setDate(''); setNote('');
+      setSuccessDetail({ roomName: selectedRoom?.room_name || '', propertyName: h?.house_name || '' });
+      setShowSuccess(true);
+      toast('Reservation requested — the owner will review your request.', 'success');
     } catch (x) {
-      setErr(x.message || 'Unable to submit reservation.');
-    } finally { setBusy(false); }
+      // Server-side duplicate rejection (unique index): refresh the local
+      // active-request list so the card reflects the existing request.
+      if (isDuplicateReservationError(x)) await reloadMyActiveRequests();
+      setErr(friendlyReservationError(x, 'Unable to submit reservation. Please try again.'));
+    } finally { submitLockRef.current = false; setBusy(false); }
+  }
+
+  function closeSuccessDialog() {
+    setShowSuccess(false);
+    // Focus returns to the successor of the trigger: the pending banner
+    // (the submit button is disabled in the pending state), else the button.
+    window.setTimeout(() => {
+      if (pendingBannerRef.current) pendingBannerRef.current.focus();
+      else submitBtnRef.current?.focus();
+    }, 0);
   }
 
   async function shareProperty() {
@@ -314,6 +377,7 @@ export default function Property() {
   );
   const totalAvailable = roomInfo.reduce((sum, x) => sum + x.availability.availableUnits, 0);
   const lowestPrice = rooms.length ? Math.min(...rooms.map(r => Number(r.price || 0))) : null;
+  const selectedRoomRequest = findActiveRequest(myActiveRequests, room);
 
   if (!h) {
     return (
@@ -638,8 +702,17 @@ export default function Property() {
           <p className="muted">Choose a room option and send your request to the property owner.</p>
           {err && <Notice type="error">{err}</Notice>}
           {msg && <Notice type="success">{msg}</Notice>}
-          {msg && msg.includes('Reservation request submitted') && <p><Link className="btn primary wide" to="/my-reservations">Track my reservation</Link></p>}
           {rooms.length ? (
+            <>
+            {selectedRoomRequest && (
+              <div className="sf-prop-pending-banner" ref={pendingBannerRef} tabIndex={-1} role="status">
+                <CheckCircle2 size={18} aria-hidden="true" />
+                <span>
+                  <strong>You have a {reservationStatusLabel(selectedRoomRequest.status)} request for this room.</strong>{' '}
+                  <Link to="/my-reservations">Track it in My reservations</Link>
+                </span>
+              </div>
+            )}
             <form className="form" onSubmit={reserve}>
               <label>Room option
                 <select value={room} onChange={e => setRoom(e.target.value)} required>
@@ -649,8 +722,9 @@ export default function Property() {
               <label>Quantity<input type="number" min="1" max={Math.max(1, roomInfo.find(x => x.room.id === room)?.availability.availableUnits || 10)} value={qty} onChange={e => setQty(Number(e.target.value))} /></label>
               <label>Preferred move-in date<input type="date" min={new Date().toISOString().slice(0, 10)} value={date} onChange={e => setDate(e.target.value)} required /></label>
               <label>Message to owner <small>Optional</small><textarea value={note} onChange={e => setNote(e.target.value)} maxLength="1000" rows="3" placeholder="Share any questions or details…" /></label>
-              <button className="btn primary wide" disabled={busy || !user || profile?.role !== 'renter' || isOwnListing || totalAvailable === 0}>{busy ? 'Submitting…' : 'Request reservation'}</button>
+              <button ref={submitBtnRef} className="btn primary wide" disabled={busy || !user || profile?.role !== 'renter' || isOwnListing || totalAvailable === 0 || !!selectedRoomRequest}>{busy ? 'Sending…' : selectedRoomRequest ? 'Request sent' : 'Request reservation'}</button>
             </form>
+            </>
           ) : (
             <Notice type="warning">Reservations are unavailable until room options are added.</Notice>
           )}
@@ -675,6 +749,13 @@ export default function Property() {
           </div>
         </aside>
       </div>
+
+      <ReservationSuccessDialog
+        open={showSuccess}
+        roomName={successDetail?.roomName}
+        propertyName={successDetail?.propertyName}
+        onClose={closeSuccessDialog}
+      />
 
       {viewerIndex !== null && gallery.length > 0 && (
         <PhotoViewer
