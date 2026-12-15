@@ -315,6 +315,14 @@ export default function Layout({ children }) {
           {user ? (
             <>
               <Link to="/account" className="user-label" onClick={() => setOpen(false)}>
+                {profile?.avatar_url ? (
+                  <img className="sf-user-avatar" src={profile.avatar_url} alt="" />
+                ) : (
+                  <span className="sf-user-avatar sf-user-avatar-initials" aria-hidden="true">
+                    {(() => { const n = (profile?.full_name || user.email || 'S').trim().split(/\s+/); return (n.length > 1 ? `${n[0][0]}${n[n.length - 1][0]}` : n[0].slice(0, 2)).toUpperCase(); })()}
+                  </span>
+                )}
+                <span>
                 {profile?.full_name || user.email}
                 <small>
                   {role === 'renter'
@@ -325,6 +333,7 @@ export default function Layout({ children }) {
                         ? 'Platform administrator'
                         : 'Loading account'}
                 </small>
+                </span>
               </Link>
               <NotificationBell />
               <button className="iconbtn" onClick={logout} title="Sign out" aria-label="Sign out">

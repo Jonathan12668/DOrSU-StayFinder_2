@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Link, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Layout from './components/Layout';
 import ProtectedRoute from './components/ProtectedRoute';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -7,7 +7,6 @@ import Auth, { ResetPassword } from './pages/Auth';
 import Discover from './pages/Discover';
 import Property from './pages/Property';
 import Notifications from './pages/Notifications';
-import { Favorites, Reservations } from './pages/AccountPages';
 import Account from './pages/Account';
 import OwnerApplication from './pages/OwnerApplication';
 
@@ -64,8 +63,8 @@ export default function App() {
         <Route path="/account" element={<ProtectedRoute allowMissingProfile><Account /></ProtectedRoute>} />
         <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
         <Route path="/owner-application" element={<ProtectedRoute roles={['renter']}><OwnerApplication /></ProtectedRoute>} />
-        <Route path="/favorites" element={<ProtectedRoute roles={['renter']}><Favorites /></ProtectedRoute>} />
-        <Route path="/my-reservations" element={<ProtectedRoute roles={['renter']}><Reservations /></ProtectedRoute>} />
+        <Route path="/favorites" element={<ProtectedRoute roles={['renter']}><Navigate to="/account?tab=favorites" replace /></ProtectedRoute>} />
+        <Route path="/my-reservations" element={<ProtectedRoute roles={['renter']}><Navigate to="/account?tab=reservations" replace /></ProtectedRoute>} />
         <Route path="/owner/reservations" element={<ProtectedRoute roles={['owner']}><OwnerReservations /></ProtectedRoute>} />
         <Route path="/owner/analytics" element={<ProtectedRoute roles={['owner']}><OwnerAnalytics /></ProtectedRoute>} />
         <Route path="/owner/*" element={<ProtectedRoute roles={['owner']}><Workspace role="owner" /></ProtectedRoute>} />

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { assertPageSession } from '../lib/sessionGuard';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   BedDouble,
@@ -23,10 +23,20 @@ import {
   ShieldCheck,
   UserRound,
   Users,
+  GraduationCap,
+  Sparkles,
+  ArrowUpRight,
+  BadgeCheck,
+  MoreHorizontal,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 import Notice from '../components/Notice';
+import ProfileHeader from '../components/ProfileHeader';
+import ProfileTabs from '../components/ProfileTabs';
+import InfoCard from '../components/InfoCard';
+import EditProfileDialog from '../components/EditProfileDialog';
+import { Favorites, Reservations } from './AccountPages';
 
 const activeReservationStatuses = new Set([
   'pending',
@@ -162,6 +172,15 @@ export default function Account() {
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [logoutError, setLogoutError] = useState('');
   const cancelLogoutRef = useRef(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tab, setTab] = useState(() => {
+    const initial = searchParams.get('tab');
+    return ['reservations', 'favorites', 'settings'].includes(initial) ? initial : 'overview';
+  });
+  const [editOpen, setEditOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [favPreview, setFavPreview] = useState([]);
+  const [recentReservations, setRecentReservations] = useState([]);
 
   useEffect(() => {
     if (editing) return;
@@ -229,7 +248,7 @@ export default function Account() {
 
       const houseIds = (housesResult.data || []).map(house => house.id);
       if (houseIds.length === 0) {
-        return { properties: 0, rooms: 0, reservations: 0, activeReservations: 0 };
+        return { properties: 0, rooms: 0, reservations: 0, activeReservations: 0, firstHouseId: null };
       }
 
       const roomsResult = await supabase
@@ -256,6 +275,7 @@ export default function Account() {
         activeReservations: reservations.filter(item =>
           activeReservationStatuses.has(item.status)
         ).length,
+        firstHouseId: houseIds[0] || null,
       };
     }
 
@@ -321,6 +341,34 @@ export default function Account() {
       active = false;
     };
   }, [user, profile]);
+
+  useEffect(() => {
+    const t = searchParams.get('tab');
+    if (['overview', 'reservations', 'favorites', 'settings'].includes(t)) setTab(t);
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (!user || !supabase || profile?.role !== 'renter') return undefined;
+    let live = true;
+    (async () => {
+      const { data } = await supabase
+        .from('favorites')
+        .select('house:boarding_houses(id,house_name,cover_image,avatar_url)')
+        .eq('renter_id', user.id)
+        .limit(4);
+      if (live) setFavPreview((data || []).map((r) => r.house).filter(Boolean));
+    })();
+    (async () => {
+      const { data } = await supabase
+        .from('reservations')
+        .select('id,status,created_at,move_in_date,room:rooms(room_name,boarding_house:boarding_houses(house_name))')
+        .eq('renter_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(5);
+      if (live) setRecentReservations(data || []);
+    })();
+    return () => { live = false; };
+  }, [user, profile?.role]);
 
   useEffect(() => {
     if (!user || !profile || !supabase || !['renter', 'owner'].includes(profile.role)) {
@@ -541,37 +589,277 @@ export default function Account() {
   const accountStatus = profile?.account_status
     ? profile.account_status.charAt(0).toUpperCase() + profile.account_status.slice(1)
     : 'Not available';
+  const accountTabs = profile?.role === 'renter'
+    ? [
+        { id: 'overview', label: 'Overview' },
+        { id: 'reservations', label: 'Reservations' },
+        { id: 'favorites', label: 'Favorites' },
+        { id: 'settings', label: 'Settings' },
+      ]
+    : profile?.role === 'owner'
+      ? [
+          { id: 'overview', label: 'Overview' },
+          { id: 'reservations', label: 'Reservations' },
+          { id: 'settings', label: 'Settings' },
+        ]
+      : [
+          { id: 'overview', label: 'Overview' },
+          { id: 'settings', label: 'Settings' },
+        ];
+  const activeTab = accountTabs.some((t) => t.id === tab) ? tab : 'overview';
+  function changeTab(id) {
+    setTab(id);
+    if (id === 'settings' && activeSection === 'overview') setActiveSection('personal');
+    setSearchParams(id === 'overview' ? {} : { tab: id }, { replace: true });
+  }
+  const courseLine = [profile?.course, profile?.year_level].filter(Boolean).join(' — ');
+  const headerStats = profile?.role === 'renter' ? (
+    <>
+      <span><b>{stats?.saved ?? '—'}</b> saved places</span>
+      <span><b>{stats?.activeReservations ?? '—'}</b> active requests</span>
+      <span>Member since {formatDate(profile?.created_at)}</span>
+    </>
+  ) : profile?.role === 'owner' ? (
+    <>
+      <span><b>{stats?.properties ?? '—'}</b> listings</span>
+      <span><b>{stats?.rooms ?? '—'}</b> room types</span>
+      <span><b>{stats?.activeReservations ?? '—'}</b> active requests</span>
+    </>
+  ) : (
+    <span>Member since {formatDate(profile?.created_at)}</span>
+  );
   return (
     <section className="section profile-page">
-      <div className="profile-page-heading">
-        <div>
-          <span className="eyebrow">YOUR STAYFINDER ACCOUNT</span>
-          <h1>Profile dashboard</h1>
-          <p className="muted">Manage your personal information and account security.</p>
-        </div>
-      </div>
-
       {profileError && <Notice type="warning">{profileError}</Notice>}
 
-      <article className="profile-hero-card">
-        <div className="profile-avatar" aria-hidden="true">
-          <span>{initials(fullName, user?.email)}</span>
-        </div>
-        <div className="profile-hero-copy">
-          <span className="profile-role">{role}</span>
-          <h2>{fullName}</h2>
-          <p>{user?.email || 'No email available'}</p>
-          <div className="profile-badges">
-            <span className={`profile-status ${profile?.account_status === 'suspended' ? 'is-suspended' : ''}`}>
-              <span /> {accountStatus} account
+      <ProfileHeader
+        coverSrc={profile?.cover_url || undefined}
+        avatarSrc={profile?.avatar_url || undefined}
+        avatarAlt={`Profile photo of ${fullName}`}
+        initials={initials(fullName, user?.email)}
+        name={fullName}
+        badge={profile?.role === 'owner' ? (<><BadgeCheck size={13} aria-hidden="true" /> Verified owner</>) : undefined}
+        roleLine={[role, courseLine].filter(Boolean).join(' · ')}
+        bio={profile?.bio || undefined}
+        stats={headerStats}
+        onEditCover={profile ? () => setEditOpen(true) : undefined}
+        onEditAvatar={profile ? () => setEditOpen(true) : undefined}
+        actions={(
+          <>
+            {profile?.role === 'owner' && stats?.firstHouseId && (
+              <Link className="btn ghost" to={`/property/${stats.firstHouseId}`}>
+                View public page <ArrowUpRight size={15} aria-hidden="true" />
+              </Link>
+            )}
+            <button type="button" className="btn primary" onClick={() => setEditOpen(true)} disabled={!profile}>
+              Edit profile
+            </button>
+            <span className="sf-profile-menuwrap" onMouseLeave={() => setMenuOpen(false)}>
+              <button
+                type="button"
+                className="btn ghost iconbtn"
+                aria-label="More account options"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((v) => !v)}
+              >
+                <MoreHorizontal size={18} aria-hidden="true" />
+              </button>
+              {menuOpen && (
+                <div className="sf-profile-menu" role="menu" aria-label="Account options">
+                  <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); changeTab('settings'); }}>Account settings</button>
+                  <Link role="menuitem" to="/notifications" onClick={() => setMenuOpen(false)}>Notifications</Link>
+                  <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setLogoutError(''); setLogoutOpen(true); }}>Sign out</button>
+                </div>
+              )}
             </span>
-            <span className="profile-joined">
-              <CalendarDays size={14} /> Joined {formatDate(profile?.created_at)}
-            </span>
+          </>
+        )}
+      />
+
+      <ProfileTabs tabs={accountTabs} value={activeTab} onChange={changeTab} ariaLabel="Account sections" />
+
+      <p className="muted" style={{ marginTop: 10 }}>
+        <span className={`profile-status ${profile?.account_status === 'suspended' ? 'is-suspended' : ''}`}><span /> {accountStatus} account</span>
+      </p>
+
+      {activeTab === 'overview' && (
+        <div className="sf-account-overview">
+          <div className="sf-profile-left">
+            <InfoCard
+              title="Details"
+              action={profile && <button type="button" className="btn ghost" onClick={() => setEditOpen(true)}><PencilLine size={15} aria-hidden="true" /> Edit</button>}
+            >
+              <InfoRow icon={UserRound} label="Full name" value={fullName} />
+              {profile?.course && <InfoRow icon={GraduationCap} label="Course" value={profile.course} />}
+              {profile?.year_level && <InfoRow icon={CalendarDays} label="Year level" value={profile.year_level} />}
+              <InfoRow icon={Phone} label="Contact number" value={profile?.phone} />
+              <InfoRow icon={Mail} label="Email address" value={user?.email} />
+              <p className="muted" style={{ margin: '8px 0 0' }}>
+                Optional details (course, year level) stay private to your account — owners only ever see your name and the message on a reservation you send them.
+              </p>
+            </InfoCard>
+
+            {profile?.role === 'renter' && (
+              <InfoCard
+                title="Highlights"
+                action={<button type="button" className="btn ghost" onClick={() => setEditOpen(true)}><PencilLine size={15} aria-hidden="true" /> Edit</button>}
+              >
+                {Array.isArray(profile?.highlights) && profile.highlights.length ? (
+                  <div className="sf-profile-chips">
+                    {profile.highlights.map((h) => <span key={h}><Sparkles size={12} aria-hidden="true" /> {h}</span>)}
+                  </div>
+                ) : (
+                  <>
+                    <p className="muted">Add a few short highlights — e.g. what you look for in a place.</p>
+                    <button type="button" className="sf-profile-seeall" onClick={() => setEditOpen(true)}>＋ Add highlights</button>
+                  </>
+                )}
+              </InfoCard>
+            )}
+
+            {profile?.role === 'renter' && (
+              <InfoCard title="Saved places">
+                {favPreview.length ? (
+                  <>
+                    <div className="sf-profile-savedrow">
+                      {favPreview.slice(0, 4).map((house) => (
+                        <Link key={house.id} className="sf-profile-savedmini" to={`/property/${house.id}`}>
+                          <span className="sf-profile-savedimg" style={{ display: 'block' }}>
+                            {house.avatar_url || house.cover_image
+                              ? <img src={house.avatar_url || house.cover_image} alt="" loading="lazy" />
+                              : null}
+                          </span>
+                          <span className="sf-profile-savedcap" style={{ display: 'block' }}>{house.house_name}</span>
+                        </Link>
+                      ))}
+                    </div>
+                    <button type="button" className="sf-profile-seeall" onClick={() => changeTab('favorites')}>See all saved places →</button>
+                  </>
+                ) : (
+                  <>
+                    <p className="muted">No saved places yet — tap Save on any listing to keep it here.</p>
+                    <Link className="sf-profile-seeall" to="/">Explore properties →</Link>
+                  </>
+                )}
+              </InfoCard>
+            )}
+
+            {profile?.role === 'owner' && (
+              <>
+                <InfoCard title="Owner details">
+                  <InfoRow icon={BadgeCheck} label="Verification status" value={ownerApplication?.status === 'approved' ? `Approved ${formatDate(ownerApplication.reviewed_at)}` : 'Verified owner'} />
+                  <InfoRow icon={Building2} label="Listings" value={stats ? `${stats.properties} ${stats.properties === 1 ? 'listing' : 'listings'}` : ''} />
+                  <InfoRow icon={BedDouble} label="Room types" value={stats ? String(stats.rooms) : ''} />
+                  <InfoRow icon={CalendarDays} label="Member since" value={formatDate(profile?.created_at)} />
+                </InfoCard>
+                <InfoCard title="Owner Workspace">
+                  <p className="muted">Your dashboard stays where it is — this profile links into it.</p>
+                  <ProfileActionRow icon={Building2} title="Manage properties" description="Listings, photos and page details" to="/owner/manage" />
+                  <ProfileActionRow icon={BedDouble} title="Room management" description="Rooms, pricing and room photos" to="/owner/rooms" />
+                  <ProfileActionRow icon={CalendarDays} title="Reservation requests" description="Review student requests" to="/owner/reservations" />
+                  <ProfileActionRow icon={ClipboardCheck} title="Analytics" description="Views, requests and occupancy" to="/owner/analytics" />
+                </InfoCard>
+              </>
+            )}
+          </div>
+
+          <div style={{ display: 'grid', gap: 16, alignContent: 'start', minWidth: 0 }}>
+            <InfoCard title="Account activity">
+              {statsLoading ? (
+                <div className="sf-profile-skel" style={{ height: 120 }} role="status" aria-label="Loading your account activity" />
+              ) : statsError ? (
+                <Notice type="error">{statsError}</Notice>
+              ) : profile?.role === 'renter' && stats ? (
+                <div className="profile-activity-list">
+                  <SummaryCard icon={Heart} label="Saved properties" value={stats.saved} detail="Places in your shortlist" />
+                  <SummaryCard icon={CalendarDays} label="Reservations" value={stats.reservations} detail={`${stats.activeReservations} active requests`} />
+                </div>
+              ) : profile?.role === 'owner' && stats ? (
+                <div className="profile-activity-list">
+                  <SummaryCard icon={Building2} label="Owned properties" value={stats.properties} detail="Your published listings" />
+                  <SummaryCard icon={BedDouble} label="Room options" value={stats.rooms} detail="Across your properties" />
+                  <SummaryCard icon={CalendarDays} label="Reservations" value={stats.reservations} detail={`${stats.activeReservations} active requests`} />
+                </div>
+              ) : profile?.role === 'admin' && stats ? (
+                <div className="profile-activity-list">
+                  <SummaryCard icon={ClipboardCheck} label="Pending applications" value={stats.pendingApplications} detail="Owner verifications awaiting review" />
+                  <SummaryCard icon={Building2} label="Active listings" value={stats.activeListings} detail="Published boarding houses" />
+                  <SummaryCard icon={AlertTriangle} label="Open reports" value={stats.openReports} detail="Reports requiring moderation" />
+                  <SummaryCard icon={Users} label="Registered users" value={stats.totalUsers} detail="Students, owners & admins" />
+                </div>
+              ) : (
+                <div className="profile-summary-note">
+                  <ShieldCheck size={21} aria-hidden="true" />
+                  <p>Account activity summaries are not available for this account role.</p>
+                </div>
+              )}
+            </InfoCard>
+
+            {profile?.role === 'renter' && (
+              <InfoCard title="Recent reservation updates">
+                {recentReservations.length ? (
+                  <>
+                    <ul className="sf-profile-timeline">
+                      {recentReservations.map((r) => (
+                        <li key={r.id}>
+                          <span className="sf-profile-dot" aria-hidden="true" />
+                          <span>
+                            <b>{r.room?.boarding_house?.house_name || 'Boarding house'} — {r.room?.room_name || 'Room'}</b>{' '}
+                            <span className={`status-pill status-${String(r.status || 'pending').toLowerCase()}`}>{String(r.status || 'pending').replaceAll('_', ' ')}</span>
+                            <br />
+                            <span className="muted">
+                              Requested {r.created_at ? new Date(r.created_at).toLocaleDateString('en-PH') : ''}
+                              {r.move_in_date ? ` · Move-in ${r.move_in_date}` : ''}
+                            </span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    <button type="button" className="sf-profile-seeall" onClick={() => changeTab('reservations')}>View all reservations →</button>
+                  </>
+                ) : (
+                  <>
+                    <p className="muted">No reservations yet. When you request a place, its status will appear here.</p>
+                    <Link className="btn primary" to="/">Find a property</Link>
+                  </>
+                )}
+              </InfoCard>
+            )}
+
+            {profile?.role === 'owner' && (
+              <InfoCard title="Reservation requests">
+                <p className="muted">
+                  {stats ? `${stats.activeReservations} active request${stats.activeReservations === 1 ? '' : 's'} across your listings.` : 'Loading your listings…'}
+                </p>
+                <Link className="btn primary" to="/owner/reservations">Review requests</Link>
+              </InfoCard>
+            )}
+
+            {profile?.role === 'admin' && (
+              <InfoCard title="Admin workspace">
+                <ProfileActionRow icon={ShieldCheck} title="Admin Overview" description="Open the administrator workspace" to="/admin" />
+                <ProfileActionRow icon={ClipboardCheck} title="Owner Applications" description="Review owner verification applications" to="/admin/owner-applications" />
+              </InfoCard>
+            )}
           </div>
         </div>
-      </article>
+      )}
 
+      {activeTab === 'reservations' && profile?.role === 'renter' && <Reservations />}
+      {activeTab === 'reservations' && profile?.role === 'owner' && (
+        <div style={{ marginTop: 22 }}>
+          <InfoCard title="Reservation requests">
+            <p className="muted">
+              {stats ? `${stats.activeReservations} active request${stats.activeReservations === 1 ? '' : 's'} across your listings.` : 'Loading…'}
+            </p>
+            <Link className="btn primary" to="/owner/reservations">Open Reservation requests in the Owner Workspace</Link>
+          </InfoCard>
+        </div>
+      )}
+      {activeTab === 'favorites' && profile?.role === 'renter' && <Favorites />}
+
+      {activeTab === 'settings' && (<>
       <div className="profile-settings-list" aria-label="Account settings">
         <ProfileActionRow
           icon={CircleUserRound}
@@ -593,13 +881,13 @@ export default function Account() {
               icon={Heart}
               title="Saved Properties"
               description="View the boarding houses you have saved"
-              to="/favorites"
+              onClick={() => changeTab('favorites')}
             />
             <ProfileActionRow
               icon={CalendarDays}
               title="My Reservations"
               description="Check your reservation requests and status"
-              to="/my-reservations"
+              onClick={() => changeTab('reservations')}
             />
           </>
         )}
@@ -667,7 +955,7 @@ export default function Account() {
       </div>
 
       <div className="profile-panel" aria-live="polite">
-        {activeSection === 'overview' && (
+        {activeSection === 'overview-disabled' && (
           <div className="profile-overview">
             <div className="profile-panel-heading">
               <div>
@@ -1043,6 +1331,15 @@ export default function Account() {
           </section>
         )}
       </div>
+      </>)}
+
+      <EditProfileDialog
+        open={editOpen}
+        user={user}
+        profile={profile}
+        onClose={() => setEditOpen(false)}
+        onSaved={async () => { await refreshProfile(user); }}
+      />
 
       {logoutOpen && (
         <div
