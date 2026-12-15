@@ -191,7 +191,7 @@
 @media(max-width:760px){.sf-profile-row-nav{display:none}.sf-profile-item{width:96px}}
 
 /* ===== Landing social-style property feed ===== */
-.sf-feed-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin-top:26px}
+.sf-feed-grid{display:grid;grid-template-columns:repeat(2,minmax(0,560px));justify-content:center;gap:22px;margin-top:26px}
 .sf-feed-card{display:grid;gap:12px;align-content:start;padding:18px;border:1px solid var(--border);border-radius:20px;background:var(--surface);transition:transform .2s,box-shadow .2s,border-color .2s}
 .sf-feed-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-sm), var(--shadow-sm), var(--shadow-sm)}
 .sf-feed-card.is-selected{border-color:var(--focus-ring);box-shadow:var(--shadow-sm), var(--shadow-sm), var(--shadow-sm), var(--shadow-sm)}
