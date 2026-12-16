@@ -74,6 +74,9 @@ Deno.serve(async (request) => {
     if (reservation.payment_status === "paid") {
       throw new Error("This reservation has already been paid");
     }
+    if (reservation.payment_status !== "pending") {
+      throw new Error("This reservation is not ready for payment");
+    }
     if (reservation.payment_deadline && new Date(reservation.payment_deadline) <= new Date()) {
       throw new Error("The payment deadline has passed");
     }
@@ -84,6 +87,34 @@ Deno.serve(async (request) => {
 
     if (!Number.isFinite(amountPesos) || amountPesos <= 0) {
       throw new Error("Invalid reservation payment amount");
+    }
+
+    // Reuse a recent pending checkout instead of minting a new PayMongo
+    // session on every click (repeat clicks / second tab must not create
+    // duplicate sessions). Checkout sessions stay payable for 30 days;
+    // we reuse only 7-day-old rows to be conservative.
+    const { data: pendingPayment } = await supabase
+      .from("payments")
+      .select("id,gateway_checkout_id,gateway_checkout_url,created_at,updated_at")
+      .eq("reservation_id", reservationId)
+      .eq("payment_status", "pending")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (pendingPayment?.gateway_checkout_url) {
+      const stamp = pendingPayment.updated_at || pendingPayment.created_at;
+      const ageMs = stamp ? Date.now() - new Date(stamp).getTime() : Infinity;
+      if (ageMs >= 0 && ageMs < 7 * 24 * 60 * 60 * 1000) {
+        return new Response(JSON.stringify({
+          checkout_url: pendingPayment.gateway_checkout_url,
+          checkout_id: pendingPayment.gateway_checkout_id,
+          reused: true,
+        }), {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
     }
 
     const amountCentavos = Math.round(amountPesos * 100);
@@ -110,8 +141,8 @@ Deno.serve(async (request) => {
               quantity: 1,
             }],
             payment_method_types: ["gcash", "maya"],
-            success_url: `${appBaseUrl}/my-reservations?payment=success&reservation=${reservationId}`,
-            cancel_url: `${appBaseUrl}/my-reservations?payment=cancelled&reservation=${reservationId}`,
+            success_url: `${appBaseUrl}/account?tab=reservations&payment=success&reservation=${reservationId}`,
+            cancel_url: `${appBaseUrl}/account?tab=reservations&payment=cancelled&reservation=${reservationId}`,
             metadata: {
               reservation_id: reservationId,
               renter_id: authData.user.id,
@@ -134,12 +165,7 @@ Deno.serve(async (request) => {
       throw new Error("PayMongo did not return a checkout URL");
     }
 
-    const { data: existingPayment } = await supabase
-      .from("payments")
-      .select("id")
-      .eq("reservation_id", reservationId)
-      .eq("payment_status", "pending")
-      .maybeSingle();
+    const existingPayment = pendingPayment;
 
     if (existingPayment) {
       await supabase

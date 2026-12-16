@@ -96,7 +96,7 @@ Deno.serve(async (request) => {
     if (reservationId) {
       const { data } = await supabase
         .from("payments")
-        .select("id,reservation_id")
+        .select("id,reservation_id,payment_status,amount")
         .eq("reservation_id", reservationId)
         .order("created_at", { ascending: false })
         .limit(1)
@@ -107,7 +107,7 @@ Deno.serve(async (request) => {
     if (!payment && eventData?.id) {
       const { data } = await supabase
         .from("payments")
-        .select("id,reservation_id")
+        .select("id,reservation_id,payment_status,amount")
         .or(`gateway_reference.eq.${eventData.id},gateway_checkout_id.eq.${eventData.id}`)
         .maybeSingle();
       payment = data;
@@ -115,6 +115,31 @@ Deno.serve(async (request) => {
 
     if (!payment) {
       return new Response("Payment record not found", { status: 404 });
+    }
+
+    // Idempotent redelivery: already recorded as paid, nothing to redo.
+    if (payment.payment_status === "paid") {
+      return new Response(JSON.stringify({ received: true, duplicate: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    // Verify the paid amount against the trusted payments row before
+    // confirming anything. (payment.paid events carry attributes.amount;
+    // checkout_session events carry attributes.amount_total — centavos.)
+    const paidCentavos = attributes.amount ?? attributes.amount_total;
+    const expectedCentavos = payment.amount != null ? Math.round(Number(payment.amount) * 100) : null;
+    if (paidCentavos != null && expectedCentavos != null && Number(paidCentavos) !== expectedCentavos) {
+      console.error(`PayMongo amount mismatch for payment ${payment.id}: got ${paidCentavos}, expected ${expectedCentavos}`);
+      await supabase
+        .from("payments")
+        .update({ payment_status: "failed" })
+        .eq("id", payment.id);
+      return new Response(JSON.stringify({ received: true, amount_mismatch: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
     }
 
     const paymentMethod =
@@ -131,14 +156,27 @@ Deno.serve(async (request) => {
       })
       .eq("id", payment.id);
 
-    await supabase
+    // Confirm only reservations that can still legitimately confirm.
+    // A verified payment for a cancelled/rejected reservation is recorded
+    // on the payments row (for reconciliation/refund) but never resurrects
+    // the reservation.
+    const { data: reservation } = await supabase
       .from("reservations")
-      .update({
-        payment_status: "paid",
-        status: "confirmed",
-        confirmed_at: new Date().toISOString(),
-      })
-      .eq("id", payment.reservation_id);
+      .select("status")
+      .eq("id", payment.reservation_id)
+      .maybeSingle();
+    if (reservation && reservation.status !== "cancelled" && reservation.status !== "rejected") {
+      await supabase
+        .from("reservations")
+        .update({
+          payment_status: "paid",
+          status: "confirmed",
+          confirmed_at: new Date().toISOString(),
+        })
+        .eq("id", payment.reservation_id);
+    } else {
+      console.warn(`PayMongo paid for non-confirmable reservation ${payment.reservation_id} (status ${reservation?.status})`);
+    }
   } else if (
     eventType === "checkout_session.payment.failed" ||
     eventType === "payment.failed"
@@ -161,7 +199,8 @@ Deno.serve(async (request) => {
         await supabase
           .from("reservations")
           .update({ payment_status: "failed" })
-          .eq("id", payment.reservation_id);
+          .eq("id", payment.reservation_id)
+          .in("status", ["awaiting_payment", "pending"]);
       }
     }
   }

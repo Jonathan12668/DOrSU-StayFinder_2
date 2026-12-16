@@ -1,5 +1,6 @@
-import { friendlyError } from '../lib/errorMessage';
-import { useEffect, useState } from 'react';
+import { edgeFunctionErrorMessage, friendlyError } from '../lib/errorMessage';
+import { toast } from '../components/AdminToasts';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Heart, CalendarDays, MapPin, ArrowUpRight, House, Clock3, CreditCard, Trash2, XCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -119,6 +120,7 @@ export function Reservations() {
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [payingId, setPayingId] = useState('');
+  const errorRef = useRef(null);
 
   useEffect(() => {
     let live = true;
@@ -185,7 +187,10 @@ export function Reservations() {
     setPayingId('');
 
     if (functionError) {
-      setError(friendlyError(functionError, 'Unable to start PayMongo checkout.'));
+      const message = await edgeFunctionErrorMessage(functionError, 'Unable to start PayMongo checkout.');
+      setError(message);
+      toast(message, 'error');
+      requestAnimationFrame(() => errorRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
       return;
     }
     if (!data?.checkout_url) {
@@ -233,7 +238,11 @@ export function Reservations() {
       </div>
 
       {notice && <Notice type="success">{notice}</Notice>}
-      {error && <Notice type="error">{error}</Notice>}
+      {error && (
+        <div ref={errorRef}>
+          <Notice type="error">{error}</Notice>
+        </div>
+      )}
 
       {loading ? (
         <div className="state">Loading reservations…</div>
@@ -276,17 +285,24 @@ export function Reservations() {
                     <XCircle size={16} /> Cancel request
                   </button>
                 )}
-                {reservation.status === 'awaiting_payment' && (
-                  <button
-                    type="button"
-                    className="btn paymongo-button"
-                    onClick={() => pay(reservation)}
-                    disabled={payingId === reservation.id}
-                  >
-                    <CreditCard size={16} />
-                    {payingId === reservation.id ? 'Opening checkout…' : `Pay ${paymentAmount(reservation)} via GCash or Maya`}
-                  </button>
-                )}
+                {reservation.status === 'awaiting_payment' && (() => {
+                  const windowClosed = reservation.payment_deadline && new Date(reservation.payment_deadline) <= new Date();
+                  return (
+                    <button
+                      type="button"
+                      className="btn paymongo-button"
+                      onClick={() => pay(reservation)}
+                      disabled={payingId === reservation.id || windowClosed || reservation.payment_status !== 'pending'}
+                    >
+                      <CreditCard size={16} />
+                      {windowClosed
+                        ? 'Payment window closed'
+                        : reservation.payment_status === 'paid'
+                          ? 'Paid'
+                          : payingId === reservation.id ? 'Opening checkout…' : `Pay ${paymentAmount(reservation)} via GCash or Maya`}
+                    </button>
+                  );
+                })()}
               </div>
             </article>
           ))}

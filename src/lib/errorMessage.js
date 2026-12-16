@@ -60,6 +60,38 @@ export function friendlyError(error, fallback = GENERIC) {
   return message;
 }
 
+/**
+ * Extract a user-safe message from a supabase-js Edge Function error.
+ * FunctionsHttpError carries the raw Response in `.context`; our
+ * functions return `{ error: "..." }` JSON bodies that friendlyError
+ * alone never sees (it would show the generic "Edge Function returned
+ * a non-2xx status code"). 404 means the function is not deployed.
+ */
+export async function edgeFunctionErrorMessage(error, fallback = GENERIC) {
+  try {
+    const ctx = error?.context;
+    if (ctx && typeof ctx.clone === 'function') {
+      const body = await ctx.clone().json().catch(() => null);
+      const text = typeof body?.error === 'string' ? body.error : '';
+      if (text) {
+        return looksLikeDbLeak(text)
+          ? 'Payment could not be completed because the payment service is not fully configured. Please try again later.'
+          : text;
+      }
+    }
+  } catch {
+    // fall through to status-based mapping
+  }
+  const status = error?.status ?? error?.context?.status;
+  if (status === 404) return 'Payment service is currently unavailable. Please try again later.';
+  // supabase-js fetch-level failure (function missing/unreachable): the
+  // raw message helps no one, map it to the same unavailable text.
+  if (/failed to send a request to the edge function/i.test(String(error?.message || ''))) {
+    return 'Payment service is currently unavailable. Please try again later.';
+  }
+  return friendlyError(error, fallback);
+}
+
 function looksLikeDbLeak(message) {
   const lower = message.toLowerCase();
   return DB_LEAK_SIGNATURES.some(sig => lower.includes(sig));
