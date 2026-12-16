@@ -9,6 +9,7 @@ import Property from './pages/Property';
 import Notifications from './pages/Notifications';
 import Account from './pages/Account';
 import OwnerApplication from './pages/OwnerApplication';
+import DemoCheckout from './pages/DemoCheckout';
 
 // Lazy-loaded heavy/secondary surfaces (audit F-09): the signed-out landing
 // path only downloads Discover + Property; admin and owner workspaces load
@@ -62,6 +63,8 @@ export default function App() {
         <Route path="/property/:id" element={<Property />} />
         <Route path="/account" element={<ProtectedRoute allowMissingProfile><Account /></ProtectedRoute>} />
         <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
+        {/* Simulated checkout (demo only — no payment processing, no DB writes) */}
+        <Route path="/demo-checkout" element={<ProtectedRoute><DemoCheckout /></ProtectedRoute>} />
         <Route path="/owner-application" element={<ProtectedRoute roles={['renter']}><OwnerApplication /></ProtectedRoute>} />
         <Route path="/favorites" element={<ProtectedRoute roles={['renter']}><Navigate to="/account?tab=favorites" replace /></ProtectedRoute>} />
         <Route path="/my-reservations" element={<ProtectedRoute roles={['renter']}><Navigate to="/account?tab=reservations" replace /></ProtectedRoute>} />

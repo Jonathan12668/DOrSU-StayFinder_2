@@ -1,7 +1,7 @@
 import { edgeFunctionErrorMessage, friendlyError } from '../lib/errorMessage';
 import { toast } from '../components/AdminToasts';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Heart, CalendarDays, MapPin, ArrowUpRight, House, Clock3, CreditCard, Trash2, XCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { assertPageSession } from '../lib/sessionGuard';
@@ -171,7 +171,18 @@ export function Reservations() {
     }
   }, [searchParams, setSearchParams]);
 
+  const navigate = useNavigate();
+
+  // DEMO MODE: Pay opens the simulated checkout page instead of calling
+  // the PayMongo Edge Function. Flip to false to restore the real flow
+  // below (the Edge Functions and webhook are untouched and ready).
+  const USE_DEMO_CHECKOUT = true;
+
   async function pay(reservation) {
+    if (USE_DEMO_CHECKOUT) {
+      navigate(`/demo-checkout?reservation=${reservation.id}`);
+      return;
+    }
     if (!supabase) return;
 
     setPayingId(reservation.id);
@@ -299,7 +310,7 @@ export function Reservations() {
                         ? 'Payment window closed'
                         : reservation.payment_status === 'paid'
                           ? 'Paid'
-                          : payingId === reservation.id ? 'Opening checkout…' : `Pay ${paymentAmount(reservation)} via GCash or Maya`}
+                          : payingId === reservation.id ? 'Opening checkout…' : `Pay ${paymentAmount(reservation)} via GCash or Maya${USE_DEMO_CHECKOUT ? ' (Demo)' : ''}`}
                     </button>
                   );
                 })()}
